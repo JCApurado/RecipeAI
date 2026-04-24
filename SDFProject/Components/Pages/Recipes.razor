@@ -1,0 +1,117 @@
+@page "/recipes"
+@rendermode InteractiveServer
+
+<PageTitle>My Recipes - Recipe Assistant</PageTitle>
+
+<div class="page-content">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">My Recipes</h1>
+            <p class="page-subtitle">@_recipes.Count recipes saved</p>
+        </div>
+        <a href="/upload" class="btn btn--primary">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/></svg>
+            Add Recipe
+        </a>
+    </div>
+
+    <!-- Filter Bar -->
+    <div class="filter-bar">
+        <div class="search-bar">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="text" placeholder="Search recipes..." class="search-input" @bind="_searchQuery" @bind:event="oninput" />
+        </div>
+        <div class="filter-chips">
+            @foreach (var cat in _categories)
+            {
+                <button class="chip @(_activeCategory == cat ? "chip--active" : "")" @onclick="() => _activeCategory = cat">@cat</button>
+            }
+        </div>
+    </div>
+
+    <!-- Recipe Grid -->
+    <div class="recipe-grid recipe-grid--full">
+        @foreach (var recipe in FilteredRecipes)
+        {
+            <div class="recipe-card" @onclick="() => SelectRecipe(recipe)">
+                <div class="recipe-card__image" style="background: @recipe.Color">
+                    <span class="recipe-card__emoji">@recipe.Emoji</span>
+                    <button class="recipe-card__favorite @(recipe.IsFavorite ? "recipe-card__favorite--active" : "")" @onclick:stopPropagation="true" @onclick="() => ToggleFavorite(recipe)">
+                        ♥
+                    </button>
+                </div>
+                <div class="recipe-card__body">
+                    <span class="recipe-card__badge">@recipe.Category</span>
+                    <h3 class="recipe-card__title">@recipe.Name</h3>
+                    <p class="recipe-card__desc">@recipe.Description</p>
+                    <div class="recipe-card__meta">
+                        <span>⏱ @recipe.Time</span>
+                        <span>👥 @recipe.Servings servings</span>
+                        <span>⭐ @recipe.Rating</span>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Recipe Detail Modal -->
+    @if (_selectedRecipe is not null)
+    {
+        <div class="modal-overlay" @onclick="() => _selectedRecipe = null">
+            <div class="modal" @onclick:stopPropagation="true">
+                <div class="modal__header" style="background: @_selectedRecipe.Color">
+                    <span style="font-size: 3rem">@_selectedRecipe.Emoji</span>
+                    <button class="modal__close" @onclick="() => _selectedRecipe = null">✕</button>
+                </div>
+                <div class="modal__body">
+                    <span class="recipe-card__badge">@_selectedRecipe.Category</span>
+                    <h2 class="modal__title">@_selectedRecipe.Name</h2>
+                    <p>@_selectedRecipe.Description</p>
+                    <div class="recipe-card__meta" style="margin: 1rem 0">
+                        <span>⏱ @_selectedRecipe.Time</span>
+                        <span>👥 @_selectedRecipe.Servings servings</span>
+                        <span>⭐ @_selectedRecipe.Rating</span>
+                    </div>
+                    <div class="modal__actions">
+                        <button class="btn btn--primary">View Full Recipe</button>
+                        <a href="/chat" class="btn btn--secondary">Ask AI About This</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private string _searchQuery = "";
+    private string _activeCategory = "All";
+    private RecipeItem? _selectedRecipe;
+
+    private string[] _categories = new[] { "All", "Italian", "Asian", "Mexican", "American", "Vegetarian" };
+
+    private List<RecipeItem> _recipes = new()
+    {
+        new("Creamy Tuscan Pasta", "Rich cream sauce with sun-dried tomatoes and spinach.", "Italian", "🍝", "#FFF3E0", "25 min", 4, "4.8", false),
+        new("Thai Green Curry", "Fragrant coconut milk curry with vegetables.", "Asian", "🍛", "#E8F5E9", "35 min", 3, "4.6", true),
+        new("Classic Beef Tacos", "Seasoned beef in warm corn tortillas.", "Mexican", "🌮", "#FCE4EC", "20 min", 2, "4.9", false),
+        new("Chicken Tikka Masala", "Tender chicken in a spiced tomato-cream sauce.", "Asian", "🫕", "#FFF8E1", "45 min", 4, "4.7", true),
+        new("Margherita Pizza", "Classic pizza with fresh mozzarella and basil.", "Italian", "🍕", "#F3E5F5", "30 min", 4, "4.8", false),
+        new("Caesar Salad", "Crisp romaine with housemade dressing and croutons.", "American", "🥗", "#E3F2FD", "15 min", 2, "4.5", false),
+        new("Veggie Buddha Bowl", "Nutritious bowl with grains and roasted veggies.", "Vegetarian", "🥙", "#E8F5E9", "25 min", 1, "4.6", true),
+        new("Chocolate Lava Cake", "Warm chocolate cake with a gooey molten center.", "American", "🍫", "#FCE4EC", "20 min", 2, "4.9", false),
+    };
+
+    private IEnumerable<RecipeItem> FilteredRecipes => _recipes
+        .Where(r => (_activeCategory == "All" || r.Category == _activeCategory)
+                 && (string.IsNullOrEmpty(_searchQuery) || r.Name.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase)));
+
+    private void SelectRecipe(RecipeItem recipe) => _selectedRecipe = recipe;
+
+    private void ToggleFavorite(RecipeItem recipe)
+    {
+        var idx = _recipes.IndexOf(recipe);
+        _recipes[idx] = recipe with { IsFavorite = !recipe.IsFavorite };
+    }
+
+    record RecipeItem(string Name, string Description, string Category, string Emoji, string Color, string Time, int Servings, string Rating, bool IsFavorite);
+}
