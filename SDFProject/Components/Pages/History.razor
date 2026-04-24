@@ -1,0 +1,90 @@
+@page "/history"
+@rendermode InteractiveServer
+
+<PageTitle>History - Recipe Assistant</PageTitle>
+
+<div class="page-content">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">History</h1>
+            <p class="page-subtitle">Your recent activity</p>
+        </div>
+        <button class="btn btn--ghost" @onclick="() => _items.Clear()">Clear All</button>
+    </div>
+
+    <div class="history-filters">
+        @foreach (var f in new[] { "All", "Chats", "Recipes", "Uploads" })
+        {
+            <button class="chip @(_filter == f ? "chip--active" : "")" @onclick="() => _filter = f">@f</button>
+        }
+    </div>
+
+    @if (!FilteredItems.Any())
+    {
+        <div class="empty-state">
+            <div class="empty-state__icon">📋</div>
+            <h3>No history yet</h3>
+            <p>Your activity will appear here as you use the app.</p>
+        </div>
+    }
+    else
+    {
+        <div class="history-list">
+            @foreach (var group in FilteredItems.GroupBy(i => i.Date))
+            {
+                <div class="history-group">
+                    <h3 class="history-group__date">@group.Key</h3>
+                    @foreach (var item in group)
+                    {
+                        <div class="history-item">
+                            <div class="activity-icon activity-icon--@item.Type">
+                                @if (item.Type == "chat")
+                                {
+                                    <span>💬</span>
+                                }
+                                else if (item.Type == "upload")
+                                {
+                                    <span>⬆️</span>
+                                }
+                                else
+                                {
+                                    <span>📖</span>
+                                }
+                            </div>
+                            <div class="history-item__body">
+                                <p class="history-item__title">@item.Title</p>
+                                <p class="history-item__sub">@item.Subtitle</p>
+                            </div>
+                            <span class="history-item__time">@item.Time</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private string _filter = "All";
+
+    private List<HistoryItem> _items = new()
+    {
+        new("chat", "Asked about pasta substitutes", "Suggested gluten-free options", "2:30 PM", "Today"),
+        new("recipe", "Viewed Chicken Tikka Masala", "Saved to favorites", "11:15 AM", "Today"),
+        new("upload", "Uploaded Grandma's Lasagna", "Successfully processed", "9:00 AM", "Today"),
+        new("chat", "7-ingredient dinner ideas", "Got 5 recipe suggestions", "6:45 PM", "Yesterday"),
+        new("recipe", "Saved Chocolate Lava Cake", "Added to My Recipes", "3:20 PM", "Yesterday"),
+        new("chat", "Wine pairing for pasta", "Recommended Chianti and Pinot Grigio", "8:00 PM", "2 days ago"),
+        new("upload", "Uploaded Thai Basil Stir Fry", "Successfully processed", "1:00 PM", "2 days ago"),
+    };
+
+    private IEnumerable<HistoryItem> FilteredItems => _filter switch
+    {
+        "Chats" => _items.Where(i => i.Type == "chat"),
+        "Recipes" => _items.Where(i => i.Type == "recipe"),
+        "Uploads" => _items.Where(i => i.Type == "upload"),
+        _ => _items
+    };
+
+    record HistoryItem(string Type, string Title, string Subtitle, string Time, string Date);
+}
