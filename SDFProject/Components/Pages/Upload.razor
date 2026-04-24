@@ -1,0 +1,150 @@
+@page "/upload"
+@rendermode InteractiveServer
+
+<PageTitle>Upload Recipe - Recipe Assistant</PageTitle>
+
+<div class="page-content page-content--narrow">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Upload a Recipe</h1>
+            <p class="page-subtitle">Add your recipe manually or upload an image</p>
+        </div>
+    </div>
+
+    <div class="upload-tabs">
+        <button class="upload-tab @(_activeTab == "manual" ? "upload-tab--active" : "")" @onclick='() => _activeTab = "manual"'>
+            ✏️ Enter Manually
+        </button>
+        <button class="upload-tab @(_activeTab == "image" ? "upload-tab--active" : "")" @onclick='() => _activeTab = "image"'>
+            📷 Upload Image
+        </button>
+        <button class="upload-tab @(_activeTab == "url" ? "upload-tab--active" : "")" @onclick='() => _activeTab = "url"'>
+            🔗 Import from URL
+        </button>
+    </div>
+
+    @if (_activeTab == "manual")
+    {
+        <div class="upload-form card">
+            <div class="form-group">
+                <label class="form-label">Recipe Name *</label>
+                <input type="text" class="form-control" placeholder="e.g. Grandma's Lasagna" @bind="_name" />
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Category</label>
+                    <select class="form-control" @bind="_category">
+                        <option value="">Select category</option>
+                        <option>Italian</option>
+                        <option>Asian</option>
+                        <option>Mexican</option>
+                        <option>American</option>
+                        <option>Vegetarian</option>
+                        <option>Dessert</option>
+                        <option>Other</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Prep Time</label>
+                    <input type="text" class="form-control" placeholder="e.g. 30 min" @bind="_time" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Servings</label>
+                    <input type="number" class="form-control" placeholder="4" @bind="_servings" min="1" />
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Description</label>
+                <textarea class="form-control" placeholder="Brief description of the recipe..." @bind="_description" rows="2"></textarea>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Ingredients *</label>
+                @for (int i = 0; i < _ingredients.Count; i++)
+                {
+                    var idx = i;
+                    <div class="ingredient-row">
+                        <input type="text" class="form-control" placeholder="e.g. 2 cups flour" value="@_ingredients[idx]" @oninput="e => _ingredients[idx] = e.Value?.ToString() ?? string.Empty" />
+                        <button class="btn btn--ghost btn--sm" @onclick="() => _ingredients.RemoveAt(idx)">✕</button>
+                    </div>
+                }
+                <button class="btn btn--outline btn--sm" @onclick="AddIngredient">+ Add Ingredient</button>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Instructions *</label>
+                <textarea class="form-control" placeholder="Step-by-step cooking instructions..." @bind="_instructions" rows="6"></textarea>
+            </div>
+
+            @if (_submitted)
+            {
+                <div class="alert alert--success">
+                    ✅ Recipe saved successfully! <a href="/recipes">View my recipes →</a>
+                </div>
+            }
+
+            <div class="form-actions">
+                <button class="btn btn--secondary" @onclick="ResetForm">Cancel</button>
+                <button class="btn btn--primary" @onclick="SubmitRecipe" disabled="@(string.IsNullOrWhiteSpace(_name))">
+                    Save Recipe
+                </button>
+            </div>
+        </div>
+    }
+    else if (_activeTab == "image")
+    {
+        <div class="card upload-drop-zone">
+            <div class="drop-zone">
+                <div class="drop-zone__icon">📷</div>
+                <h3>Drop an image here</h3>
+                <p>Upload a photo of a recipe card, cookbook page, or screenshot</p>
+                <p class="drop-zone__formats">Supports: JPG, PNG, WEBP, PDF</p>
+                <button class="btn btn--primary">Choose File</button>
+            </div>
+        </div>
+    }
+    else if (_activeTab == "url")
+    {
+        <div class="card">
+            <div class="form-group">
+                <label class="form-label">Recipe URL</label>
+                <input type="url" class="form-control" placeholder="https://example.com/recipe/..." @bind="_importUrl" />
+                <p class="form-hint">Paste a link from any recipe website and we'll import it automatically.</p>
+            </div>
+            <button class="btn btn--primary" disabled="@(string.IsNullOrWhiteSpace(_importUrl))">
+                Import Recipe
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    private string _activeTab = "manual";
+    private string _name = "";
+    private string _category = "";
+    private string _time = "";
+    private int _servings = 4;
+    private string _description = "";
+    private string _instructions = "";
+    private string _importUrl = "";
+    private bool _submitted = false;
+    private List<string> _ingredients = new() { "", "" };
+
+    private void AddIngredient() => _ingredients.Add("");
+
+    private void SubmitRecipe()
+    {
+        // Placeholder – hook up real save logic here
+        _submitted = true;
+    }
+
+    private void ResetForm()
+    {
+        _name = _category = _time = _description = _instructions = "";
+        _servings = 4;
+        _ingredients = new() { "", "" };
+        _submitted = false;
+    }
+}
