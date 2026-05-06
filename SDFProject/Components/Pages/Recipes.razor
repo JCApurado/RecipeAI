@@ -1,117 +1,297 @@
 @page "/recipes"
+@page "/recipes/{RecipeId}"
 @rendermode InteractiveServer
+@inject RecipeService RecipeService
+@inject GeminiService GeminiService
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject UserSession UserSession
 
 <PageTitle>My Recipes - Recipe Assistant</PageTitle>
 
 <div class="page-content">
-    <div class="page-header">
-        <div>
-            <h1 class="page-title">My Recipes</h1>
-            <p class="page-subtitle">@_recipes.Count recipes saved</p>
+    @if (_viewingRecipe is not null)
+    {
+        <!-- Detail / Edit View -->
+        <div class="page-header">
+            <button class="btn btn--ghost" @onclick="CloseDetail">← Back to Recipes</button>
+            <div style="display:flex;gap:0.5rem">
+                @if (!_isEditing)
+                {
+                    <button class="btn btn--secondary" @onclick="() => _isEditing = true">✏️ Edit</button>
+                    <button class="btn btn--primary" @onclick="AskAiAboutRecipe">💬 Ask AI</button>
+                    <button class="btn btn--ghost" @onclick="() => SpeakRecipe(_viewingRecipe)">🔊 Read Aloud</button>
+                    <button class="btn btn--ghost" style="color:#EF4444" @onclick="() => DeleteRecipe(_viewingRecipe.Id)">🗑️ Delete</button>
+                }
+                else
+                {
+                    <button class="btn btn--secondary" @onclick="CancelEdit">Cancel</button>
+                    <button class="btn btn--primary" @onclick="SaveEdit">💾 Save Changes</button>
+                }
+            </div>
         </div>
-        <a href="/upload" class="btn btn--primary">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/></svg>
-            Add Recipe
-        </a>
-    </div>
 
-    <!-- Filter Bar -->
-    <div class="filter-bar">
-        <div class="search-bar">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <input type="text" placeholder="Search recipes..." class="search-input" @bind="_searchQuery" @bind:event="oninput" />
-        </div>
-        <div class="filter-chips">
-            @foreach (var cat in _categories)
-            {
-                <button class="chip @(_activeCategory == cat ? "chip--active" : "")" @onclick="() => _activeCategory = cat">@cat</button>
-            }
-        </div>
-    </div>
-
-    <!-- Recipe Grid -->
-    <div class="recipe-grid recipe-grid--full">
-        @foreach (var recipe in FilteredRecipes)
+        @if (!_isEditing)
         {
-            <div class="recipe-card" @onclick="() => SelectRecipe(recipe)">
-                <div class="recipe-card__image" style="background: @recipe.Color">
-                    <span class="recipe-card__emoji">@recipe.Emoji</span>
-                    <button class="recipe-card__favorite @(recipe.IsFavorite ? "recipe-card__favorite--active" : "")" @onclick:stopPropagation="true" @onclick="() => ToggleFavorite(recipe)">
-                        ♥
-                    </button>
+            <!-- View Mode -->
+            <div class="card" style="max-width:700px">
+                <div style="background:@_viewingRecipe.Color;border-radius:0.75rem;height:160px;display:flex;align-items:center;justify-content:center;font-size:4rem;margin-bottom:1.5rem">
+                    @_viewingRecipe.Emoji
                 </div>
-                <div class="recipe-card__body">
-                    <span class="recipe-card__badge">@recipe.Category</span>
-                    <h3 class="recipe-card__title">@recipe.Name</h3>
-                    <p class="recipe-card__desc">@recipe.Description</p>
-                    <div class="recipe-card__meta">
-                        <span>⏱ @recipe.Time</span>
-                        <span>👥 @recipe.Servings servings</span>
-                        <span>⭐ @recipe.Rating</span>
+                <span class="recipe-card__badge">@_viewingRecipe.Category</span>
+                <h1 class="page-title" style="margin-top:0.5rem">@_viewingRecipe.Title</h1>
+                <p style="color:#6B7280;margin-bottom:1rem">@_viewingRecipe.Description</p>
+                <div class="recipe-card__meta" style="margin-bottom:1.5rem">
+                    <span>⏱ @_viewingRecipe.PrepTime</span>
+                    <span>👥 @_viewingRecipe.Servings servings</span>
+                </div>
+
+                <h3 style="margin-bottom:0.75rem">Ingredients</h3>
+                <ul style="padding-left:1.25rem;margin-bottom:1.5rem">
+                    @foreach (var ing in _viewingRecipe.IngredientList)
+                    {
+                        <li style="margin-bottom:0.3rem">@ing</li>
+                    }
+                </ul>
+
+                <h3 style="margin-bottom:0.75rem">Instructions</h3>
+                <div style="white-space:pre-wrap;line-height:1.7">@_viewingRecipe.Instructions</div>
+            </div>
+        }
+        else
+        {
+            <!-- Edit Mode -->
+            <div class="upload-form card" style="max-width:700px">
+                <div class="form-group">
+                    <label class="form-label">Recipe Name</label>
+                    <input class="form-control" @bind="_editTitle" />
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Category</label>
+                        <select class="form-control" @bind="_editCategory">
+                            <option>Italian</option><option>Asian</option><option>Mexican</option>
+                            <option>American</option><option>Vegetarian</option><option>Dessert</option><option>Other</option>
+                        </select>
                     </div>
+                    <div class="form-group">
+                        <label class="form-label">Prep Time</label>
+                        <input class="form-control" @bind="_editPrepTime" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Servings</label>
+                        <input type="number" class="form-control" @bind="_editServings" min="1" />
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Description</label>
+                    <textarea class="form-control" @bind="_editDescription" rows="2"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Ingredients (one per line)</label>
+                    <textarea class="form-control" @bind="_editIngredients" rows="6"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Instructions</label>
+                    <textarea class="form-control" @bind="_editInstructions" rows="8"></textarea>
                 </div>
             </div>
         }
-    </div>
 
-    <!-- Recipe Detail Modal -->
-    @if (_selectedRecipe is not null)
+        @if (_aiResponse is not null)
+        {
+            <div class="card" style="max-width:700px;margin-top:1rem;background:#FFF8F5;border-color:#FDBA74">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem">
+                    <strong>🤖 AI Response</strong>
+                    <button class="btn btn--ghost btn--sm" @onclick="SpeakAiResponse">🔊 Read</button>
+                </div>
+                <p style="white-space:pre-wrap;line-height:1.7">@_aiResponse</p>
+            </div>
+        }
+    }
+    else
     {
-        <div class="modal-overlay" @onclick="() => _selectedRecipe = null">
-            <div class="modal" @onclick:stopPropagation="true">
-                <div class="modal__header" style="background: @_selectedRecipe.Color">
-                    <span style="font-size: 3rem">@_selectedRecipe.Emoji</span>
-                    <button class="modal__close" @onclick="() => _selectedRecipe = null">✕</button>
-                </div>
-                <div class="modal__body">
-                    <span class="recipe-card__badge">@_selectedRecipe.Category</span>
-                    <h2 class="modal__title">@_selectedRecipe.Name</h2>
-                    <p>@_selectedRecipe.Description</p>
-                    <div class="recipe-card__meta" style="margin: 1rem 0">
-                        <span>⏱ @_selectedRecipe.Time</span>
-                        <span>👥 @_selectedRecipe.Servings servings</span>
-                        <span>⭐ @_selectedRecipe.Rating</span>
-                    </div>
-                    <div class="modal__actions">
-                        <button class="btn btn--primary">View Full Recipe</button>
-                        <a href="/chat" class="btn btn--secondary">Ask AI About This</a>
-                    </div>
-                </div>
+        <!-- List View -->
+        <div class="page-header">
+            <div>
+                <h1 class="page-title">My Recipes</h1>
+                <p class="page-subtitle">@_recipes.Count recipes saved</p>
+            </div>
+            <a href="/upload" class="btn btn--primary">+ Add Recipe</a>
+        </div>
+
+        <div class="filter-bar">
+            <div class="search-bar">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input type="text" placeholder="Search recipes..." class="search-input" value="@_searchQuery" @oninput="OnSearch" />
+            </div>
+            <div class="filter-chips">
+                @foreach (var cat in _categories)
+                {
+                    <button class="chip @(_activeCategory == cat ? "chip--active" : "")" @onclick="() => SetCategory(cat)">@cat</button>
+                }
             </div>
         </div>
+
+        @if (_loading)
+        {
+            <p style="color:#9CA3AF">Loading recipes...</p>
+        }
+        else if (!_recipes.Any())
+        {
+            <div class="empty-state">
+                <div class="empty-state__icon">🍽️</div>
+                <h3>No recipes found</h3>
+                <p>Try a different search or add a new recipe.</p>
+            </div>
+        }
+        else
+        {
+            <div class="recipe-grid recipe-grid--full">
+                @foreach (var recipe in _recipes)
+                {
+                    <div class="recipe-card" @onclick="() => OpenDetail(recipe)">
+                        <div class="recipe-card__image" style="background: @recipe.Color">
+                            <span class="recipe-card__emoji">@recipe.Emoji</span>
+                            <button class="recipe-card__favorite @(recipe.IsFavorite ? "recipe-card__favorite--active" : "")"
+                                    @onclick:stopPropagation="true"
+                                    @onclick="() => ToggleFavorite(recipe)">♥</button>
+                        </div>
+                        <div class="recipe-card__body">
+                            <span class="recipe-card__badge">@recipe.Category</span>
+                            <h3 class="recipe-card__title">@recipe.Title</h3>
+                            <p class="recipe-card__desc">@recipe.Description</p>
+                            <div class="recipe-card__meta">
+                                <span>⏱ @recipe.PrepTime</span>
+                                <span>👥 @recipe.Servings servings</span>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
     }
 </div>
 
 @code {
+    [Parameter] public string? RecipeId { get; set; }
+
+    private bool _loading = true;
     private string _searchQuery = "";
     private string _activeCategory = "All";
-    private RecipeItem? _selectedRecipe;
+    private List<Recipe> _recipes = new();
+    private Recipe? _viewingRecipe;
+    private bool _isEditing = false;
+    private string? _aiResponse;
 
-    private string[] _categories = new[] { "All", "Italian", "Asian", "Mexican", "American", "Vegetarian" };
+    // Edit fields
+    private string _editTitle = "";
+    private string _editCategory = "";
+    private string _editPrepTime = "";
+    private int _editServings = 4;
+    private string _editDescription = "";
+    private string _editIngredients = "";
+    private string _editInstructions = "";
 
-    private List<RecipeItem> _recipes = new()
+    private string[] _categories = { "All", "Italian", "Asian", "Mexican", "American", "Vegetarian", "Dessert", "Other" };
+
+    protected override async Task OnInitializedAsync()
     {
-        new("Creamy Tuscan Pasta", "Rich cream sauce with sun-dried tomatoes and spinach.", "Italian", "🍝", "#FFF3E0", "25 min", 4, "4.8", false),
-        new("Thai Green Curry", "Fragrant coconut milk curry with vegetables.", "Asian", "🍛", "#E8F5E9", "35 min", 3, "4.6", true),
-        new("Classic Beef Tacos", "Seasoned beef in warm corn tortillas.", "Mexican", "🌮", "#FCE4EC", "20 min", 2, "4.9", false),
-        new("Chicken Tikka Masala", "Tender chicken in a spiced tomato-cream sauce.", "Asian", "🫕", "#FFF8E1", "45 min", 4, "4.7", true),
-        new("Margherita Pizza", "Classic pizza with fresh mozzarella and basil.", "Italian", "🍕", "#F3E5F5", "30 min", 4, "4.8", false),
-        new("Caesar Salad", "Crisp romaine with housemade dressing and croutons.", "American", "🥗", "#E3F2FD", "15 min", 2, "4.5", false),
-        new("Veggie Buddha Bowl", "Nutritious bowl with grains and roasted veggies.", "Vegetarian", "🥙", "#E8F5E9", "25 min", 1, "4.6", true),
-        new("Chocolate Lava Cake", "Warm chocolate cake with a gooey molten center.", "American", "🍫", "#FCE4EC", "20 min", 2, "4.9", false),
-    };
-
-    private IEnumerable<RecipeItem> FilteredRecipes => _recipes
-        .Where(r => (_activeCategory == "All" || r.Category == _activeCategory)
-                 && (string.IsNullOrEmpty(_searchQuery) || r.Name.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase)));
-
-    private void SelectRecipe(RecipeItem recipe) => _selectedRecipe = recipe;
-
-    private void ToggleFavorite(RecipeItem recipe)
-    {
-        var idx = _recipes.IndexOf(recipe);
-        _recipes[idx] = recipe with { IsFavorite = !recipe.IsFavorite };
+        await UserSession.InitializeAsync();
+        await LoadRecipes();
+        if (RecipeId != null)
+            _viewingRecipe = _recipes.FirstOrDefault(r => r.Id == RecipeId);
     }
 
-    record RecipeItem(string Name, string Description, string Category, string Emoji, string Color, string Time, int Servings, string Rating, bool IsFavorite);
+    private async Task SpeakAiResponse() =>
+    await JS.InvokeVoidAsync("speakText", _aiResponse ?? "");
+
+    private async Task LoadRecipes()
+    {
+        _loading = true;
+        _recipes = await RecipeService.GetAllAsync(_searchQuery, _activeCategory);
+        _loading = false;
+    }
+
+    private async Task OnSearch(ChangeEventArgs e)
+    {
+        _searchQuery = e.Value?.ToString() ?? "";
+        await LoadRecipes();
+    }
+
+    private async Task SetCategory(string cat)
+    {
+        _activeCategory = cat;
+        await LoadRecipes();
+    }
+
+    private void OpenDetail(Recipe recipe)
+    {
+        _viewingRecipe = recipe;
+        _aiResponse = null;
+        _isEditing = false;
+    }
+
+    private void CloseDetail()
+    {
+        _viewingRecipe = null;
+        _isEditing = false;
+        _aiResponse = null;
+    }
+
+    private async Task ToggleFavorite(Recipe recipe)
+    {
+        await RecipeService.ToggleFavoriteAsync(recipe);
+        await LoadRecipes();
+    }
+
+    private async Task DeleteRecipe(string id)
+    {
+        await RecipeService.DeleteAsync(id);
+        CloseDetail();
+        await LoadRecipes();
+    }
+
+    private void StartEdit()
+    {
+        _editTitle = _viewingRecipe!.Title;
+        _editCategory = _viewingRecipe.Category;
+        _editPrepTime = _viewingRecipe.PrepTime;
+        _editServings = _viewingRecipe.Servings;
+        _editDescription = _viewingRecipe.Description;
+        _editIngredients = _viewingRecipe.Ingredients;
+        _editInstructions = _viewingRecipe.Instructions;
+        _isEditing = true;
+    }
+
+    private void CancelEdit() => _isEditing = false;
+
+    private async Task SaveEdit()
+    {
+        _viewingRecipe!.Title = _editTitle;
+        _viewingRecipe.Category = _editCategory;
+        _viewingRecipe.PrepTime = _editPrepTime;
+        _viewingRecipe.Servings = _editServings;
+        _viewingRecipe.Description = _editDescription;
+        _viewingRecipe.Ingredients = _editIngredients;
+        _viewingRecipe.Instructions = _editInstructions;
+        _viewingRecipe.Emoji = RecipeService.EmojiForCategory(_editCategory);
+        _viewingRecipe.Color = RecipeService.ColorForCategory(_editCategory);
+        await RecipeService.UpdateAsync(_viewingRecipe);
+        _isEditing = false;
+        await LoadRecipes();
+    }
+
+    private async Task AskAiAboutRecipe()
+    {
+        _aiResponse = "Thinking...";
+        StateHasChanged();
+        _aiResponse = await GeminiService.AskAboutRecipeAsync(_viewingRecipe!, "Please give me a summary of this recipe and any helpful tips.");
+    }
+
+    private async Task SpeakRecipe(Recipe recipe)
+    {
+        var text = $"Recipe: {recipe.Title}. Ingredients: {recipe.Ingredients}. Instructions: {recipe.Instructions}";
+        await JS.InvokeVoidAsync("speakText", text);
+    }
 }

@@ -1,45 +1,55 @@
 @page "/chat"
 @rendermode InteractiveServer
+@inject IJSRuntime JS
+@inject GeminiService GeminiService
+@inject RecipeService RecipeService
+@inject UserSession UserSession
 
 <PageTitle>Chat Assistant - Recipe Assistant</PageTitle>
 
 <div class="chat-page">
     <div class="chat-header">
         <div class="chat-header__info">
-            <div class="chat-avatar">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M15 11h.01"/><path d="M11 15h.01"/><path d="M16 16h.01"/><path d="m2 16 20 6-6-20A20 20 0 0 0 2 16"/><path d="M5.71 17.11a17.04 17.04 0 0 1 11.4-11.4"/>
-                </svg>
-            </div>
+            <div class="chat-avatar">🤖</div>
             <div>
                 <h2 class="chat-header__title">Recipe AI Assistant</h2>
-                <span class="chat-header__status">Online · Ready to help</span>
+                <span class="chat-header__status">Powered by Gemini · Voice enabled</span>
             </div>
         </div>
-        <button class="btn btn--ghost" @onclick="ClearChat">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="m19 6-.867 12.142A2 2 0 0 1 16.138 20H7.862a2 2 0 0 1-1.995-1.858L5 6m5 0V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2"/></svg>
-            Clear Chat
-        </button>
+        <div style="display:flex;gap:0.5rem">
+            <button class="btn btn--ghost" @onclick="StopSpeaking" title="Stop speaking">⏹ Stop</button>
+            <button class="btn btn--ghost" @onclick="ClearChat">🗑 Clear</button>
+        </div>
     </div>
 
-    <div class="chat-body">
-        <!-- Welcome message when empty -->
+    <div class="chat-body" id="chatBody">
         @if (!_messages.Any())
         {
             <div class="chat-welcome">
                 <div class="chat-welcome__icon">🍳</div>
                 <h3>What would you like to cook?</h3>
-                <p>Ask me anything about recipes, ingredients, cooking techniques, or meal planning!</p>
+                <p>Ask me anything, or use your voice. I can also dictate any recipe to you!</p>
                 <div class="suggestion-chips">
-                    @foreach (var suggestion in _suggestions)
+                    @foreach (var s in _suggestions)
                     {
-                        <button class="chip" @onclick="() => SendSuggestion(suggestion)">@suggestion</button>
+                        <button class="chip" @onclick="() => SendSuggestion(s)">@s</button>
                     }
                 </div>
+                @if (_myRecipes.Any())
+                {
+                    <div style="margin-top:1.5rem;text-align:left;width:100%">
+                        <p style="font-weight:600;margin-bottom:0.5rem">Or ask about one of your recipes:</p>
+                        <div style="display:flex;flex-wrap:wrap;gap:0.5rem">
+                            @foreach (var r in _myRecipes.Take(5))
+                            {
+                                <button class="chip" @onclick="() => AskAbout(r)">@r.Emoji @r.Title</button>
+                            }
+                        </div>
+                    </div>
+                }
             </div>
         }
 
-        <!-- Message list -->
         @foreach (var msg in _messages)
         {
             <div class="message message--@(msg.IsUser ? "user" : "ai")">
@@ -48,12 +58,18 @@
                     <div class="message__avatar">🤖</div>
                 }
                 <div class="message__bubble">
-                    <p>@msg.Text</p>
-                    <span class="message__time">@msg.Time</span>
+                    <p style="white-space:pre-wrap">@msg.Text</p>
+                    <div style="display:flex;align-items:center;justify-content:space-between;margin-top:4px">
+                        <span class="message__time">@msg.Time</span>
+                        @if (!msg.IsUser)
+                        {
+                            <button style="background:none;border:none;cursor:pointer;font-size:14px;opacity:0.7" @onclick="() => SpeakMessage(msg.Text)" title="Read aloud">🔊</button>
+                        }
+                    </div>
                 </div>
                 @if (msg.IsUser)
                 {
-                    <div class="message__avatar message__avatar--user">JD</div>
+                    <div class="message__avatar message__avatar--user">@UserSession.Initials</div>
                 }
             </div>
         }
@@ -73,35 +89,47 @@
 
     <div class="chat-input-area">
         <div class="chat-input-row">
+            <button class="btn btn--ghost @(_isListening ? "btn--listening" : "")"
+                    style="flex-shrink:0;width:42px;height:42px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;font-size:18px;@(_isListening ? "color:#EF4444" : "")"
+                    @onclick="ToggleVoice"
+                    title="@(_isListening ? "Listening... click to cancel" : "Click to speak")">
+                🎤
+            </button>
             <textarea class="chat-textarea"
-                      placeholder="Ask about recipes, ingredients, or cooking tips..."
+                      placeholder="@(_isListening ? "Listening..." : "Ask about recipes, ingredients, or cooking tips...")"
                       @bind="_inputText"
                       @onkeydown="OnKeyDown"
-                      rows="1">
+                      rows="1"
+                      disabled="@_isListening">
             </textarea>
-            <button class="send-btn" @onclick="SendMessage" disabled="@(string.IsNullOrWhiteSpace(_inputText))">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>
-                </svg>
+            <button class="send-btn" @onclick="SendMessage" disabled="@(string.IsNullOrWhiteSpace(_inputText) || _isTyping)">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></svg>
             </button>
         </div>
-        <p class="chat-hint">Press Enter to send · Shift+Enter for new line</p>
+        <p class="chat-hint">🎤 Voice input · 🔊 Click any AI message to hear it · Enter to send</p>
     </div>
 </div>
 
 @code {
     private string _inputText = "";
     private bool _isTyping = false;
+    private bool _isListening = false;
     private List<ChatMessage> _messages = new();
+    private List<Recipe> _myRecipes = new();
 
-    private string[] _suggestions = new[]
-    {
+    private string[] _suggestions = {
         "Give me a pasta recipe with 5 ingredients",
         "What can I make with chicken and broccoli?",
         "Suggest a quick 30-minute dinner",
         "How do I make a perfect risotto?",
-        "Vegetarian meal ideas for the week",
+        "Dictate my most recent recipe to me"
     };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await UserSession.InitializeAsync();
+        _myRecipes = await RecipeService.GetAllAsync();
+    }
 
     private async Task SendMessage()
     {
@@ -111,18 +139,89 @@
         _inputText = "";
         _messages.Add(new(userText, true, DateTime.Now.ToString("h:mm tt")));
         _isTyping = true;
+        StateHasChanged();
 
-        await Task.Delay(1200); // Simulate API call
+        // Build prompt — attach recipe context if user mentions a recipe
+        string prompt = userText;
+        var matchedRecipe = _myRecipes.FirstOrDefault(r =>
+            userText.Contains(r.Title, StringComparison.OrdinalIgnoreCase));
 
-        _isTyping = false;
-        _messages.Add(new("I'd be happy to help with that! Here's a suggestion based on your request. (Connect the Claude API to get real AI-powered recipe suggestions!)", false, DateTime.Now.ToString("h:mm tt")));
+        if (matchedRecipe != null)
+        {
+            var reply = await GeminiService.AskAboutRecipeAsync(matchedRecipe, userText);
+            _isTyping = false;
+            var msg = new ChatMessage(reply, false, DateTime.Now.ToString("h:mm tt"));
+            _messages.Add(msg);
+            await JS.InvokeVoidAsync("speakText", reply); // auto-read AI responses
+        }
+        else
+        {
+            // Check if user wants a recipe dictated
+            if (userText.Contains("dictate", StringComparison.OrdinalIgnoreCase) ||
+                userText.Contains("read me", StringComparison.OrdinalIgnoreCase) ||
+                userText.Contains("read aloud", StringComparison.OrdinalIgnoreCase))
+            {
+                var latest = _myRecipes.FirstOrDefault();
+                if (latest != null)
+                    prompt = $"Please dictate this recipe in a friendly step-by-step way suitable for speaking aloud:\n\nTitle: {latest.Title}\nIngredients: {latest.Ingredients}\nInstructions: {latest.Instructions}";
+            }
+
+            var reply = await GeminiService.AskAsync(prompt);
+            _isTyping = false;
+            var msg = new ChatMessage(reply, false, DateTime.Now.ToString("h:mm tt"));
+            _messages.Add(msg);
+            await JS.InvokeVoidAsync("speakText", reply);
+        }
+
+        StateHasChanged();
     }
 
-    private async Task SendSuggestion(string suggestion)
+    private async Task SendSuggestion(string s)
     {
-        _inputText = suggestion;
+        _inputText = s;
         await SendMessage();
     }
+
+    private async Task SpeakMessage(string text) =>
+    await JS.InvokeVoidAsync("speakText", text);
+
+    private async Task AskAbout(Recipe recipe)
+    {
+        _inputText = $"Tell me about my {recipe.Title} recipe";
+        await SendMessage();
+    }
+
+    private async Task ToggleVoice()
+    {
+        if (_isListening)
+        {
+            _isListening = false;
+            return;
+        }
+
+        _isListening = true;
+        StateHasChanged();
+
+        try
+        {
+            var transcript = await JS.InvokeAsync<string>("startSpeechRecognition");
+            _isListening = false;
+            if (!string.IsNullOrWhiteSpace(transcript))
+            {
+                _inputText = transcript;
+                await SendMessage();
+            }
+        }
+        catch (Exception ex)
+        {
+            _isListening = false;
+            _messages.Add(new($"Voice error: {ex.Message}", false, DateTime.Now.ToString("h:mm tt")));
+        }
+        StateHasChanged();
+    }
+
+    private async Task StopSpeaking() =>
+        await JS.InvokeVoidAsync("stopSpeaking");
 
     private async Task OnKeyDown(KeyboardEventArgs e)
     {

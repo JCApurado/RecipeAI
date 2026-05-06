@@ -329,16 +329,19 @@
         }
 
         _isLoading = true;
-        await Task.Delay(600); // Simulates a real register request
+        StateHasChanged();
 
-        // TODO: Replace with real registration logic (save to DB, etc.)
-        UserSession.Login(_fullName.Trim(), _email.Trim());
-        Nav.NavigateTo("/");
+        var error = await UserSession.RegisterAsync(_fullName.Trim(), _email.Trim(), _password);
+        _isLoading = false;
+
+        if (error != null)
+            _errorMessage = error;
+        else
+            Nav.NavigateTo("/");
     }
 
     private async Task OnKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter")
-            await HandleRegister();
+        if (e.Key == "Enter") await HandleRegister();
     }
 }

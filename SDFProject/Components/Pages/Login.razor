@@ -277,9 +277,9 @@
     private bool _isLoading = false;
     private bool _showPassword = false;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        // If already logged in, go straight to dashboard
+        await UserSession.InitializeAsync();
         if (UserSession.IsLoggedIn)
             Nav.NavigateTo("/");
     }
@@ -295,20 +295,19 @@
         }
 
         _isLoading = true;
-        await Task.Delay(600); // Simulates a real login request
+        StateHasChanged();
 
-        // TODO: Replace this block with real authentication logic
-        // For now, any non-empty email/password combo works
-        var name = _email.Split('@')[0];
-        var displayName = char.ToUpper(name[0]) + name[1..];
-        UserSession.Login(displayName, _email);
+        var error = await UserSession.LoginAsync(_email.Trim(), _password);
+        _isLoading = false;
 
-        Nav.NavigateTo("/");
+        if (error != null)
+            _errorMessage = error;
+        else
+            Nav.NavigateTo("/");
     }
 
     private async Task OnKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter")
-            await HandleLogin();
+        if (e.Key == "Enter") await HandleLogin();
     }
 }

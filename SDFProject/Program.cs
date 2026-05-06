@@ -1,13 +1,17 @@
 using SDFProject;
-using SDFProject.Components;
+using SDFProject.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
-// Register the user session as a scoped service
+// Services
+builder.Services.AddSingleton<SupabaseClientService>();
 builder.Services.AddScoped<UserSession>();
+builder.Services.AddScoped<RecipeService>();
+builder.Services.AddScoped<DocxService>();
+builder.Services.AddHttpClient<GeminiService>();
 
 var app = builder.Build();
 
