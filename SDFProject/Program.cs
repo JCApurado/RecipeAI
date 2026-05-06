@@ -1,9 +1,13 @@
+using SDFProject;
 using SDFProject.Components;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+// Register the user session as a scoped service
+builder.Services.AddScoped<UserSession>();
 
 var app = builder.Build();
 
