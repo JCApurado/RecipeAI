@@ -1,10 +1,15 @@
-﻿namespace SDFProject;
+﻿using Microsoft.JSInterop;
+using SDFProject.Services;
+using Supabase.Gotrue;
+
+namespace SDFProject;
 
 public class UserSession
 {
     public string FullName { get; private set; } = string.Empty;
     public string Email { get; private set; } = string.Empty;
     public string? UserId { get; private set; }
+    public List<ChatMessage> ChatHistory { get; } = new();
     public bool IsLoggedIn { get; private set; } = false;
 
     public string Initials => IsLoggedIn && FullName.Length > 0
@@ -73,5 +78,15 @@ public class UserSession
         IsLoggedIn = false;
         UserId = null;
         OnChange?.Invoke();
+    }
+
+    public void AddChatMessage(ChatMessage message)
+    {
+        ChatHistory.Add(message);
+    }
+
+    public void ClearChatHistory()
+    {
+        ChatHistory.Clear();
     }
 }
