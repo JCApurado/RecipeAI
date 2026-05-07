@@ -244,8 +244,6 @@
         }
     }
 
-    private void ClearChat() => _messages.Clear();
-
     private async Task StopSpeaking()
     {
         try
@@ -268,5 +266,4 @@
         _messages.Clear();
         UserSession.ClearChatHistory();
     }
-    private record ChatMessage(string Text, bool IsUser, string Time);
 }

@@ -1,11 +1,12 @@
-﻿using Microsoft.JSInterop;
-using SDFProject.Services;
-using Supabase.Gotrue;
+﻿using SDFProject.Services;
+using SDFProject.Models;
 
 namespace SDFProject;
 
 public class UserSession
 {
+    private readonly SupabaseClientService _supabase;
+
     public string FullName { get; private set; } = string.Empty;
     public string Email { get; private set; } = string.Empty;
     public string? UserId { get; private set; }
@@ -31,35 +32,83 @@ public class UserSession
 
     public event Action? OnChange;
 
-    // Called by Login.razor
-    public Task<string?> LoginAsync(string email, string password)
+    public UserSession(SupabaseClientService supabase)
     {
-        // TODO: Replace with real DB authentication
-        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
-            return Task.FromResult<string?>("Please fill in all fields.");
-
-        var name = email.Split('@')[0];
-        var displayName = char.ToUpper(name[0]) + (name.Length > 1 ? name[1..] : "");
-        Login(displayName, email);
-        return Task.FromResult<string?>(null); // null = success
+        _supabase = supabase;
     }
 
-    // Called by Register.razor
-    public Task<string?> RegisterAsync(string fullName, string email, string password)
+    private void LoadFromUser(Supabase.Gotrue.User user)
     {
-        // TODO: Replace with real DB registration
-        if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(email))
-            return Task.FromResult<string?>("Please fill in all fields.");
-
-        Login(fullName, email);
-        return Task.FromResult<string?>(null); // null = success
+        UserId = user.Id;
+        Email = user.Email ?? string.Empty;
+        if (user.UserMetadata != null &&
+            user.UserMetadata.TryGetValue("full_name", out var name) &&
+            name != null)
+            FullName = name.ToString()!;
+        else
+            FullName = Email.Split('@')[0];
+        IsLoggedIn = true;
     }
 
-    // Called by Login.razor OnInitializedAsync
     public Task InitializeAsync()
     {
-        // TODO: Restore session from storage/cookie if needed
+        try
+        {
+            var session = _supabase.Client.Auth.CurrentSession;
+            if (session?.User != null)
+                LoadFromUser(session.User);
+        }
+        catch { }
         return Task.CompletedTask;
+    }
+
+    public async Task<string?> LoginAsync(string email, string password)
+    {
+        try
+        {
+            var session = await _supabase.Client.Auth.SignIn(email, password);
+            if (session?.User != null)
+            {
+                LoadFromUser(session.User);
+                OnChange?.Invoke();
+                return null;
+            }
+            return "Login failed. Please check your credentials.";
+        }
+        catch (Exception ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    public async Task<string?> RegisterAsync(string fullName, string email, string password)
+    {
+        try
+        {
+            var response = await _supabase.Client.Auth.SignUp(
+                email,
+                password,
+                new Supabase.Gotrue.SignUpOptions
+                {
+                    Data = new Dictionary<string, object>
+                    {
+                        { "full_name", fullName }
+                    }
+                });
+
+            if (response?.User != null)
+            {
+                LoadFromUser(response.User);
+                FullName = fullName;
+                OnChange?.Invoke();
+                return null;
+            }
+            return "Registration failed. Try a different email.";
+        }
+        catch (Exception ex)
+        {
+            return ex.Message;
+        }
     }
 
     public void Login(string fullName, string email)
@@ -67,26 +116,19 @@ public class UserSession
         FullName = fullName;
         Email = email;
         IsLoggedIn = true;
-        UserId = Guid.NewGuid().ToString(); // TODO: Replace with real user ID from Supabase auth
         OnChange?.Invoke();
     }
 
-    public void Logout()
+    public async void Logout()
     {
+        try { await _supabase.Client.Auth.SignOut(); } catch { }
         FullName = string.Empty;
         Email = string.Empty;
-        IsLoggedIn = false;
         UserId = null;
+        IsLoggedIn = false;
         OnChange?.Invoke();
     }
 
-    public void AddChatMessage(ChatMessage message)
-    {
-        ChatHistory.Add(message);
-    }
-
-    public void ClearChatHistory()
-    {
-        ChatHistory.Clear();
-    }
+    public void AddChatMessage(ChatMessage message) => ChatHistory.Add(message);
+    public void ClearChatHistory() => ChatHistory.Clear();
 }
