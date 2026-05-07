@@ -1,99 +1,17 @@
 ﻿@inherits LayoutComponentBase
+@inject UserSession UserSession
+@inject NavigationManager Nav
+@implements IDisposable
 
-<div class="app-shell">
-    <!-- Sidebar -->
-    <aside class="sidebar">
-        <div class="sidebar-header">
-            <div class="sidebar-logo">
-                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M15 11h.01" />
-                    <path d="M11 15h.01" />
-                    <path d="M16 16h.01" />
-                    <path d="m2 16 20 6-6-20A20 20 0 0 0 2 16" />
-                    <path d="M5.71 17.11a17.04 17.04 0 0 1 11.4-11.4" />
-                </svg>
-                <span>Recipe Assistant</span>
-            </div>
-        </div>
-
-        <nav class="sidebar-nav">
-            <NavLink href="/" class="nav-item" Match="NavLinkMatch.All">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect width="7" height="9" x="3" y="3" rx="1" />
-                    <rect width="7" height="5" x="14" y="3" rx="1" />
-                    <rect width="7" height="9" x="14" y="12" rx="1" />
-                    <rect width="7" height="5" x="3" y="16" rx="1" />
-                </svg>
-                <span>Dashboard</span>
-            </NavLink>
-
-            <NavLink href="/chat" class="nav-item">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="m3 21 1.9-5.7a8.5 8.5 0 1 1 3.8 3.8z" />
-                </svg>
-                <span>Chat Assistant</span>
-            </NavLink>
-
-            <NavLink href="/recipes" class="nav-item">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
-                </svg>
-                <span>My Recipes</span>
-            </NavLink>
-
-            <NavLink href="/upload" class="nav-item">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="17 8 12 3 7 8" />
-                    <line x1="12" x2="12" y1="3" y2="15" />
-                </svg>
-                <span>Upload Recipe</span>
-            </NavLink>
-
-            <NavLink href="/history" class="nav-item">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                    <path d="M3 3v5h5" />
-                    <path d="M12 7v5l4 2" />
-                </svg>
-                <span>History</span>
-            </NavLink>
-        </nav>
-
-        <div class="sidebar-footer">
-            <div class="user-profile">
-                <div class="avatar">JD</div>
-                <div class="user-info">
-                    <span class="user-name">Jane Doe</span>
-                    <span class="user-email">jane@example.com</span>
-                </div>
-            </div>
-        </div>
-    </aside>
-
-    <!-- Mobile Header -->
-    <header class="mobile-header">
-        <button class="mobile-menu-btn" @onclick="ToggleMobileSidebar">
-            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="4" x2="20" y1="12" y2="12" />
-                <line x1="4" x2="20" y1="6" y2="6" />
-                <line x1="4" x2="20" y1="18" y2="18" />
-            </svg>
-        </button>
-        <span class="mobile-title">Recipe Assistant</span>
-        <button class="mobile-search-btn">
-            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="11" cy="11" r="8" />
-                <path d="m21 21-4.3-4.3" />
-            </svg>
-        </button>
-    </header>
-
-    <!-- Mobile Sidebar Overlay -->
-    @if (_mobileSidebarOpen)
-    {
-        <div class="mobile-overlay" @onclick="ToggleMobileSidebar"></div>
-        <aside class="sidebar sidebar--mobile-open">
+@if (!UserSession.IsLoggedIn)
+{
+    @Body
+}
+else
+{
+    <div class="app-shell">
+        <!-- Sidebar -->
+        <aside class="sidebar">
             <div class="sidebar-header">
                 <div class="sidebar-logo">
                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -106,39 +24,198 @@
                     <span>Recipe Assistant</span>
                 </div>
             </div>
+
             <nav class="sidebar-nav">
-                <NavLink href="/" class="nav-item" Match="NavLinkMatch.All" @onclick="ToggleMobileSidebar">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="9" x="3" y="3" rx="1" /><rect width="7" height="5" x="14" y="3" rx="1" /><rect width="7" height="9" x="14" y="12" rx="1" /><rect width="7" height="5" x="3" y="16" rx="1" /></svg>
+                <NavLink href="/" class="nav-item" Match="NavLinkMatch.All">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect width="7" height="9" x="3" y="3" rx="1" />
+                        <rect width="7" height="5" x="14" y="3" rx="1" />
+                        <rect width="7" height="9" x="14" y="12" rx="1" />
+                        <rect width="7" height="5" x="3" y="16" rx="1" />
+                    </svg>
                     <span>Dashboard</span>
                 </NavLink>
-                <NavLink href="/chat" class="nav-item" @onclick="ToggleMobileSidebar">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 21 1.9-5.7a8.5 8.5 0 1 1 3.8 3.8z" /></svg>
+
+                <NavLink href="/chat" class="nav-item">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m3 21 1.9-5.7a8.5 8.5 0 1 1 3.8 3.8z" />
+                    </svg>
                     <span>Chat Assistant</span>
                 </NavLink>
-                <NavLink href="/recipes" class="nav-item" @onclick="ToggleMobileSidebar">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" /></svg>
+
+                <NavLink href="/recipes" class="nav-item">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
+                    </svg>
                     <span>My Recipes</span>
                 </NavLink>
-                <NavLink href="/upload" class="nav-item" @onclick="ToggleMobileSidebar">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" x2="12" y1="3" y2="15" /></svg>
+
+                <NavLink href="/upload" class="nav-item">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="17 8 12 3 7 8" />
+                        <line x1="12" x2="12" y1="3" y2="15" />
+                    </svg>
                     <span>Upload Recipe</span>
                 </NavLink>
-                <NavLink href="/history" class="nav-item" @onclick="ToggleMobileSidebar">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l4 2" /></svg>
+
+                <NavLink href="/history" class="nav-item">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                        <path d="M3 3v5h5" />
+                        <path d="M12 7v5l4 2" />
+                    </svg>
                     <span>History</span>
                 </NavLink>
             </nav>
+
+            <div class="sidebar-footer">
+                <div class="user-profile">
+                    <div class="avatar">@UserSession.Initials</div>
+                    <div class="user-info">
+                        <span class="user-name">@UserSession.FullName</span>
+                        <span class="user-email">@UserSession.Email</span>
+                    </div>
+                </div>
+                <button class="logout-btn" @onclick="Logout" title="Sign out">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                        <polyline points="16 17 21 12 16 7" />
+                        <line x1="21" x2="9" y1="12" y2="12" />
+                    </svg>
+                </button>
+            </div>
         </aside>
+
+        <!-- Mobile Header -->
+        <header class="mobile-header">
+            <button class="mobile-menu-btn" @onclick="ToggleMobileSidebar">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="4" x2="20" y1="12" y2="12" />
+                    <line x1="4" x2="20" y1="6" y2="6" />
+                    <line x1="4" x2="20" y1="18" y2="18" />
+                </svg>
+            </button>
+            <span class="mobile-title">Recipe Assistant</span>
+            <button class="mobile-search-btn">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8" />
+                    <path d="m21 21-4.3-4.3" />
+                </svg>
+            </button>
+        </header>
+
+        <!-- Mobile Sidebar Overlay -->
+        @if (_mobileSidebarOpen)
+        {
+            <div class="mobile-overlay" @onclick="ToggleMobileSidebar"></div>
+            <aside class="sidebar sidebar--mobile-open">
+                <div class="sidebar-header">
+                    <div class="sidebar-logo">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M15 11h.01" />
+                            <path d="M11 15h.01" />
+                            <path d="M16 16h.01" />
+                            <path d="m2 16 20 6-6-20A20 20 0 0 0 2 16" />
+                            <path d="M5.71 17.11a17.04 17.04 0 0 1 11.4-11.4" />
+                        </svg>
+                        <span>Recipe Assistant</span>
+                    </div>
+                </div>
+                <nav class="sidebar-nav">
+                    <NavLink href="/" class="nav-item" Match="NavLinkMatch.All" @onclick="ToggleMobileSidebar">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="9" x="3" y="3" rx="1" /><rect width="7" height="5" x="14" y="3" rx="1" /><rect width="7" height="9" x="14" y="12" rx="1" /><rect width="7" height="5" x="3" y="16" rx="1" /></svg>
+                        <span>Dashboard</span>
+                    </NavLink>
+                    <NavLink href="/chat" class="nav-item" @onclick="ToggleMobileSidebar">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 21 1.9-5.7a8.5 8.5 0 1 1 3.8 3.8z" /></svg>
+                        <span>Chat Assistant</span>
+                    </NavLink>
+                    <NavLink href="/recipes" class="nav-item" @onclick="ToggleMobileSidebar">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" /></svg>
+                        <span>My Recipes</span>
+                    </NavLink>
+                    <NavLink href="/upload" class="nav-item" @onclick="ToggleMobileSidebar">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" x2="12" y1="3" y2="15" /></svg>
+                        <span>Upload Recipe</span>
+                    </NavLink>
+                    <NavLink href="/history" class="nav-item" @onclick="ToggleMobileSidebar">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l4 2" /></svg>
+                        <span>History</span>
+                    </NavLink>
+                </nav>
+            </aside>
+        }
+
+        <!-- Main content -->
+        <main class="main-content">
+            @Body
+        </main>
+    </div>
+}
+@* end else (IsLoggedIn) *@
+
+<style>
+    .sidebar-footer {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
     }
 
-    <!-- Main content -->
-    <main class="main-content">
-        @Body
-    </main>
-</div>
+    .logout-btn {
+        background: none;
+        border: none;
+        cursor: pointer;
+        color: #9CA3AF;
+        padding: 0.4rem;
+        border-radius: 0.4rem;
+        display: flex;
+        align-items: center;
+        transition: color 0.15s, background 0.15s;
+        flex-shrink: 0;
+    }
+
+        .logout-btn:hover {
+            color: #EF4444;
+            background: rgba(239, 68, 68, 0.1);
+        }
+</style>
 
 @code {
     private bool _mobileSidebarOpen = false;
 
+    protected override void OnInitialized()
+    {
+        UserSession.OnChange += OnUserSessionChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !UserSession.IsLoggedIn)
+        {
+            Nav.NavigateTo("/login", forceLoad: false);
+            await Task.CompletedTask;
+        }
+    }
+
+    private void OnUserSessionChanged()
+    {
+        if (!UserSession.IsLoggedIn)
+            Nav.NavigateTo("/login");
+        else
+            InvokeAsync(StateHasChanged);
+    }
+
     private void ToggleMobileSidebar() => _mobileSidebarOpen = !_mobileSidebarOpen;
+
+    private void Logout()
+    {
+        UserSession.Logout();
+        Nav.NavigateTo("/login");
+    }
+
+    public void Dispose()
+    {
+        UserSession.OnChange -= OnUserSessionChanged;
+    }
 }
