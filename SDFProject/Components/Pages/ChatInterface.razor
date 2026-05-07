@@ -4,6 +4,7 @@
 @inject GeminiService GeminiService
 @inject RecipeService RecipeService
 @inject UserSession UserSession
+@using SDFProject.Models
 
 <PageTitle>Chat Assistant - Recipe Assistant</PageTitle>
 
@@ -130,6 +131,7 @@
     {
         await UserSession.InitializeAsync();
         _myRecipes = await RecipeService.GetAllAsync();
+        _messages = UserSession.ChatHistory.ToList();
     }
 
     private async Task SendMessage()
@@ -142,7 +144,9 @@
 
         var userText = _inputText.Trim();
         _inputText = "";
-        _messages.Add(new(userText, true, DateTime.Now.ToString("h:mm tt")));
+        var userMessage = new ChatMessage(userText, true, DateTime.Now.ToString("h:mm tt"));
+        _messages.Add(userMessage);
+        UserSession.AddChatMessage(userMessage);
         _isTyping = true;
         StateHasChanged();
 
@@ -153,9 +157,13 @@
             var matchedRecipe = _myRecipes.FirstOrDefault(r =>
                 userText.Contains(r.Title, StringComparison.OrdinalIgnoreCase));
 
+            var promptHistory = UserSession.ChatHistory
+                .Take(Math.Max(UserSession.ChatHistory.Count - 1, 0))
+                .ToList();
+
             if (matchedRecipe != null)
             {
-                reply = await GeminiService.AskAboutRecipeAsync(matchedRecipe, userText);
+                reply = await GeminiService.AskAboutRecipeAsync(matchedRecipe, userText, promptHistory);
             }
             else
             {
@@ -170,7 +178,7 @@
                         prompt = $"Please dictate this recipe in a friendly step-by-step way suitable for speaking aloud:\n\nTitle: {latest.Title}\nIngredients: {latest.Ingredients}\nInstructions: {latest.Instructions}";
                 }
 
-                reply = await GeminiService.AskAsync(prompt);
+                reply = await GeminiService.AskAsync(prompt, promptHistory);
             }
         }
         catch (Exception ex)
@@ -179,7 +187,9 @@
         }
 
         _isTyping = false;
-        _messages.Add(new(reply, false, DateTime.Now.ToString("h:mm tt")));
+        var assistantMessage = new ChatMessage(reply, false, DateTime.Now.ToString("h:mm tt"));
+        _messages.Add(assistantMessage);
+        UserSession.AddChatMessage(assistantMessage);
         StateHasChanged();
 
         // Speak AFTER StateHasChanged — wrapped in try/catch so a
@@ -259,7 +269,9 @@
             await SendMessage();
     }
 
-    private void ClearChat() => _messages.Clear();
-
-    record ChatMessage(string Text, bool IsUser, string Time);
+    private void ClearChat()
+    {
+        _messages.Clear();
+        UserSession.ClearChatHistory();
+    }
 }

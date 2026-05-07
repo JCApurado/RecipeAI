@@ -1,5 +1,6 @@
 ﻿using Microsoft.JSInterop;
 using SDFProject.Services;
+using SDFProject.Models;
 using Supabase.Gotrue;
 
 namespace SDFProject;
@@ -12,6 +13,7 @@ public class UserSession
     public string Email { get; private set; } = string.Empty;
     public bool IsLoggedIn { get; private set; } = false;
     public string? UserId { get; private set; }
+    public List<ChatMessage> ChatHistory { get; } = new();
 
     public string Initials => IsLoggedIn && !string.IsNullOrWhiteSpace(FullName)
         ? string.Concat(FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
@@ -126,5 +128,15 @@ public class UserSession
     public void Logout()
     {
         _ = LogoutAsync();
+    }
+
+    public void AddChatMessage(ChatMessage message)
+    {
+        ChatHistory.Add(message);
+    }
+
+    public void ClearChatHistory()
+    {
+        ChatHistory.Clear();
     }
 }
