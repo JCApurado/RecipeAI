@@ -22,7 +22,9 @@
     @if (!FilteredItems.Any())
     {
         <div class="empty-state">
-            <div class="empty-state__icon">📋</div>
+            <div class="empty-state__icon">
+                <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#D1D5DB" stroke-width="1.5"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l4 2" /></svg>
+            </div>
             <h3>No history yet</h3>
             <p>Your activity will appear here as you use the app.</p>
         </div>
@@ -40,15 +42,15 @@
                             <div class="activity-icon activity-icon--@item.Type">
                                 @if (item.Type == "chat")
                                 {
-                                    <span>💬</span>
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 21 1.9-5.7a8.5 8.5 0 1 1 3.8 3.8z" /></svg>
                                 }
                                 else if (item.Type == "upload")
                                 {
-                                    <span>⬆️</span>
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" x2="12" y1="3" y2="15" /></svg>
                                 }
                                 else
                                 {
-                                    <span>📖</span>
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" /></svg>
                                 }
                             </div>
                             <div class="history-item__body">
@@ -69,13 +71,13 @@
 
     private List<HistoryItem> _items = new()
     {
-        new("chat", "Asked about pasta substitutes", "Suggested gluten-free options", "2:30 PM", "Today"),
-        new("recipe", "Viewed Chicken Tikka Masala", "Saved to favorites", "11:15 AM", "Today"),
-        new("upload", "Uploaded Grandma's Lasagna", "Successfully processed", "9:00 AM", "Today"),
-        new("chat", "7-ingredient dinner ideas", "Got 5 recipe suggestions", "6:45 PM", "Yesterday"),
-        new("recipe", "Saved Chocolate Lava Cake", "Added to My Recipes", "3:20 PM", "Yesterday"),
-        new("chat", "Wine pairing for pasta", "Recommended Chianti and Pinot Grigio", "8:00 PM", "2 days ago"),
-        new("upload", "Uploaded Thai Basil Stir Fry", "Successfully processed", "1:00 PM", "2 days ago"),
+        new("chat",   "Asked about pasta substitutes",   "Suggested gluten-free options",          "2:30 PM",  "Today"),
+        new("recipe", "Viewed Chicken Tikka Masala",     "Saved to favorites",                     "11:15 AM", "Today"),
+        new("upload", "Uploaded Grandma's Lasagna",      "Successfully processed",                 "9:00 AM",  "Today"),
+        new("chat",   "7-ingredient dinner ideas",       "Got 5 recipe suggestions",               "6:45 PM",  "Yesterday"),
+        new("recipe", "Saved Chocolate Lava Cake",       "Added to My Recipes",                   "3:20 PM",  "Yesterday"),
+        new("chat",   "Wine pairing for pasta",          "Recommended Chianti and Pinot Grigio",   "8:00 PM",  "2 days ago"),
+        new("upload", "Uploaded Thai Basil Stir Fry",   "Successfully processed",                 "1:00 PM",  "2 days ago"),
     };
 
     private IEnumerable<HistoryItem> FilteredItems => _filter switch

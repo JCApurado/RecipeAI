@@ -228,82 +228,89 @@
     private void OpenDetail(Recipe recipe)
     {
         _viewingRecipe = recipe;
-        _aiResponse = null;
-        _isEditing = false;
+        Nav.NavigateTo("/recipes/" + recipe.Id);
     }
 
     private void CloseDetail()
     {
         _viewingRecipe = null;
         _isEditing = false;
-        _aiResponse = null;
+        Nav.NavigateTo("/recipes");
     }
 
-    private async Task ToggleFavorite(Recipe recipe)
+    private async Task AskAiAboutRecipe()
     {
-        await RecipeService.ToggleFavoriteAsync(recipe);
-        await LoadRecipes();
+        if (_viewingRecipe == null) return;
+        _aiResponse = "Loading...";
+        StateHasChanged();
+        _aiResponse = await GeminiService.AskAboutRecipeAsync(_viewingRecipe, $"Tell me about {_viewingRecipe.Title}");
+        StateHasChanged();
+    }
+
+    private async Task SpeakRecipe(Recipe recipe)
+    {
+        await JS.InvokeVoidAsync("speakText", $"Here is the recipe for {recipe.Title}. Ingredients: {recipe.Ingredients}. Instructions: {recipe.Instructions}");
     }
 
     private async Task DeleteRecipe(string id)
     {
         await RecipeService.DeleteAsync(id);
-        CloseDetail();
+        _viewingRecipe = null;
         await LoadRecipes();
+        Nav.NavigateTo("/recipes");
+    }
+
+    private void CancelEdit()
+    {
+        _isEditing = false;
+        if (_viewingRecipe != null)
+        {
+            _editTitle = _viewingRecipe.Title;
+            _editCategory = _viewingRecipe.Category;
+            _editPrepTime = _viewingRecipe.PrepTime;
+            _editServings = _viewingRecipe.Servings;
+            _editDescription = _viewingRecipe.Description;
+            _editIngredients = _viewingRecipe.Ingredients;
+            _editInstructions = _viewingRecipe.Instructions;
+        }
     }
 
     private void StartEdit()
     {
-        _editTitle = _viewingRecipe!.Title;
-        _editCategory = _viewingRecipe.Category;
-        _editPrepTime = _viewingRecipe.PrepTime;
-        _editServings = _viewingRecipe.Servings;
-        _editDescription = _viewingRecipe.Description;
-        _editIngredients = _viewingRecipe.Ingredients;
-        _editInstructions = _viewingRecipe.Instructions;
         _isEditing = true;
+        if (_viewingRecipe != null)
+        {
+            _editTitle = _viewingRecipe.Title;
+            _editCategory = _viewingRecipe.Category;
+            _editPrepTime = _viewingRecipe.PrepTime;
+            _editServings = _viewingRecipe.Servings;
+            _editDescription = _viewingRecipe.Description;
+            _editIngredients = _viewingRecipe.Ingredients;
+            _editInstructions = _viewingRecipe.Instructions;
+        }
     }
-
-    private void CancelEdit() => _isEditing = false;
 
     private async Task SaveEdit()
     {
-        _viewingRecipe!.Title = _editTitle;
+        if (_viewingRecipe == null) return;
+
+        _viewingRecipe.Title = _editTitle;
         _viewingRecipe.Category = _editCategory;
         _viewingRecipe.PrepTime = _editPrepTime;
         _viewingRecipe.Servings = _editServings;
         _viewingRecipe.Description = _editDescription;
         _viewingRecipe.Ingredients = _editIngredients;
         _viewingRecipe.Instructions = _editInstructions;
-        _viewingRecipe.Emoji = RecipeService.EmojiForCategory(_editCategory);
-        _viewingRecipe.Color = RecipeService.ColorForCategory(_editCategory);
+
         await RecipeService.UpdateAsync(_viewingRecipe);
         _isEditing = false;
         await LoadRecipes();
     }
 
-    private async Task AskAiAboutRecipe()
+    private async Task ToggleFavorite(Recipe recipe)
     {
-        _aiResponse = "Thinking...";
-        StateHasChanged();
-
-        try
-        {
-            _aiResponse = await GeminiService.AskAboutRecipeAsync(
-                _viewingRecipe!,
-                "Please give me a summary of this recipe and any helpful tips.");
-        }
-        catch (Exception ex)
-        {
-            _aiResponse = $"Error: {ex.Message}";
-        }
-
-        StateHasChanged();
-    }
-
-    private async Task SpeakRecipe(Recipe recipe)
-    {
-        var text = $"Recipe: {recipe.Title}. Ingredients: {recipe.Ingredients}. Instructions: {recipe.Instructions}";
-        await JS.InvokeVoidAsync("speakText", text);
+        recipe.IsFavorite = !recipe.IsFavorite;
+        await RecipeService.UpdateAsync(recipe);
+        await LoadRecipes();
     }
 }

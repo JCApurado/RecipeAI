@@ -34,6 +34,26 @@ body {
 
 a { text-decoration: none; color: inherit; }
 
+.icon {
+    width: 1em;
+    height: 1em;
+    display: inline-block;
+    vertical-align: -0.125em;
+}
+
+.icon--sm { width: 10px; height: 10px; }
+.icon--md { width: 12px; height: 12px; }
+.icon--lg { width: 14px; height: 14px; }
+.icon--xl { width: 16px; height: 16px; }
+.icon--2xl { width: 18px; height: 18px; }
+.icon--3xl { width: 22px; height: 22px; }
+
+.inline-icon {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
 /* ============================================
    LAYOUT
    ============================================ */
@@ -511,6 +531,10 @@ a { text-decoration: none; color: inherit; }
     background: transparent;
     color: var(--text-muted);
     transition: background .15s, color .15s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
 }
 
 .upload-tab--active {
@@ -803,7 +827,7 @@ textarea.form-control { resize: vertical; }
     background: var(--white);
     border-radius: var(--radius);
     width: 100%;
-    max-width: 480px;
+    max-width: 360px;
     overflow: hidden;
     box-shadow: 0 20px 60px rgba(0,0,0,.2);
 }
@@ -832,9 +856,9 @@ textarea.form-control { resize: vertical; }
     justify-content: center;
 }
 
-.modal__body { padding: 20px 24px 24px; }
-.modal__title { font-size: 20px; font-weight: 700; margin: 8px 0; }
-.modal__actions { display: flex; gap: 10px; margin-top: 16px; }
+.modal__body { padding: 16px 20px 20px; }
+.modal__title { font-size: 18px; font-weight: 700; margin: 6px 0; }
+.modal__actions { display: flex; gap: 10px; margin-top: 16px; justify-content: center; }
 
 /* ============================================
    EMPTY STATE

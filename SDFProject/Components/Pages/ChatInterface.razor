@@ -136,7 +136,6 @@
     {
         if (string.IsNullOrWhiteSpace(_inputText)) return;
 
-        // Prevent sending more than once every 5 seconds
         if ((DateTime.Now - _lastMessageTime).TotalSeconds < 5) return;
         _lastMessageTime = DateTime.Now;
 
@@ -182,14 +181,12 @@
         _messages.Add(new(reply, false, DateTime.Now.ToString("h:mm tt")));
         StateHasChanged();
 
-        // Speak AFTER StateHasChanged — wrapped in try/catch so a
-        // disconnected circuit doesn't crash the whole component
         try
         {
             await JS.InvokeVoidAsync("speakText", reply);
         }
-        catch (JSDisconnectedException) { /* circuit closed, ignore */ }
-        catch (TaskCanceledException) { /* navigated away, ignore */ }
+        catch (JSDisconnectedException) { }
+        catch (TaskCanceledException) { }
     }
 
     private async Task SendSuggestion(string s)
@@ -223,25 +220,21 @@
         }
 
         _isListening = true;
-        StateHasChanged();
 
         try
         {
-            var transcript = await JS.InvokeAsync<string>("startSpeechRecognition");
-            _isListening = false;
-            if (!string.IsNullOrWhiteSpace(transcript))
-            {
-                _inputText = transcript;
-                await SendMessage();
-            }
+            var text = await JS.InvokeAsync<string>("startSpeechRecognition");
+            _inputText = text;
+            await SendMessage();
         }
-        catch (Exception ex)
+        catch { }
+        finally
         {
             _isListening = false;
-            _messages.Add(new($"Voice error: {ex.Message}", false, DateTime.Now.ToString("h:mm tt")));
         }
-        StateHasChanged();
     }
+
+    private void ClearChat() => _messages.Clear();
 
     private async Task StopSpeaking()
     {
@@ -249,17 +242,16 @@
         {
             await JS.InvokeVoidAsync("stopSpeaking");
         }
-        catch (JSDisconnectedException) { }
-        catch (TaskCanceledException) { }
+        catch { }
     }
 
     private async Task OnKeyDown(KeyboardEventArgs e)
     {
         if (e.Key == "Enter" && !e.ShiftKey)
+        {
             await SendMessage();
+        }
     }
 
-    private void ClearChat() => _messages.Clear();
-
-    record ChatMessage(string Text, bool IsUser, string Time);
+    private record ChatMessage(string Text, bool IsUser, string Time);
 }

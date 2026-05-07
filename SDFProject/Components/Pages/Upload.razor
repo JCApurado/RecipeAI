@@ -199,7 +199,7 @@
         finally { _isSaving = false; }
     }
 
-    private async Task HandleDocxUpload(InputFileChangeEventArgs e)
+    private Task HandleDocxUpload(InputFileChangeEventArgs e)
     {
         _errorMessage = null;
         try
@@ -210,6 +210,7 @@
             _name = System.IO.Path.GetFileNameWithoutExtension(file.Name);
         }
         catch (Exception ex) { _errorMessage = $"Failed to read DOCX: {ex.Message}"; }
+        return Task.CompletedTask;
     }
 
     private async Task SaveDocx()
@@ -220,16 +221,18 @@
         {
             var recipe = new Recipe
             {
-                Title = string.IsNullOrWhiteSpace(_name) ? "Imported Recipe" : _name.Trim(),
-                Instructions = _docxText,
-                Category = "Other",
-                Emoji = "📄",
-                Color = "#F5F5F5"
+                Title = _name.Trim(),
+                Description = _description.Trim(),
+                Category = _category,
+                PrepTime = _prepTime,
+                Servings = _servings,
+                Ingredients = _docxText.Trim(),
+                Instructions = _docxText.Trim(),
+                Emoji = RecipeService.EmojiForCategory(_category),
+                Color = RecipeService.ColorForCategory(_category)
             };
             await RecipeService.AddAsync(recipe);
-            _successMessage = $"\"{recipe.Title}\" saved!";
-            _docxText = null;
-            _name = "";
+            _successMessage = $"\"{_name}\" saved successfully!";
         }
         catch (Exception ex) { _errorMessage = ex.Message; }
         finally { _isSaving = false; }
@@ -238,7 +241,6 @@
     private async Task HandleImageUpload(InputFileChangeEventArgs e)
     {
         _errorMessage = null;
-        _extractedFromImage = null;
         try
         {
             var file = e.File;
@@ -247,23 +249,19 @@
             using var ms = new MemoryStream();
             await stream.CopyToAsync(ms);
             _imageBase64 = Convert.ToBase64String(ms.ToArray());
-            _name = System.IO.Path.GetFileNameWithoutExtension(file.Name);
         }
-        catch (Exception ex) { _errorMessage = $"Failed to load image: {ex.Message}"; }
+        catch (Exception ex) { _errorMessage = $"Failed to read image: {ex.Message}"; }
     }
 
     private async Task ExtractFromImage()
     {
-        if (_imageBase64 == null) return;
+        if (_imageBase64 == null || _imageMimeType == null) return;
         _isSaving = true;
-        _errorMessage = null;
         try
         {
-            // Send image to Gemini vision
-            var prompt = "This is an image of a recipe. Please extract and format it as:\nTitle: ...\nIngredients:\n...\nInstructions:\n...\nPrep Time: ...\nServings: ...";
-            _extractedFromImage = await GeminiService.AskWithImageAsync(prompt, _imageBase64, _imageMimeType!);
+            _extractedFromImage = await GeminiService.ExtractRecipeFromImageAsync(_imageBase64, _imageMimeType);
         }
-        catch (Exception ex) { _errorMessage = $"AI extraction failed: {ex.Message}"; }
+        catch (Exception ex) { _errorMessage = ex.Message; }
         finally { _isSaving = false; }
     }
 
@@ -275,16 +273,18 @@
         {
             var recipe = new Recipe
             {
-                Title = string.IsNullOrWhiteSpace(_name) ? "Recipe from Image" : _name.Trim(),
-                Instructions = _extractedFromImage,
-                Category = "Other",
-                Emoji = "📷",
-                Color = "#F5F5F5"
+                Title = _name.Trim(),
+                Description = _description.Trim(),
+                Category = _category,
+                PrepTime = _prepTime,
+                Servings = _servings,
+                Ingredients = _extractedFromImage.Trim(),
+                Instructions = _extractedFromImage.Trim(),
+                Emoji = RecipeService.EmojiForCategory(_category),
+                Color = RecipeService.ColorForCategory(_category)
             };
             await RecipeService.AddAsync(recipe);
-            _successMessage = $"\"{recipe.Title}\" saved!";
-            _imageBase64 = _extractedFromImage = null;
-            _name = "";
+            _successMessage = $"\"{_name}\" saved successfully!";
         }
         catch (Exception ex) { _errorMessage = ex.Message; }
         finally { _isSaving = false; }
@@ -292,7 +292,12 @@
 
     private void ResetForm()
     {
-        _name = _category = _prepTime = _description = _ingredients = _instructions = "";
+        _name = "";
+        _category = "";
+        _prepTime = "";
         _servings = 4;
+        _description = "";
+        _ingredients = "";
+        _instructions = "";
     }
 }

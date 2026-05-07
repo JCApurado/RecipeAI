@@ -127,4 +127,15 @@ public class GeminiService
             .GetProperty("text")
             .GetString() ?? "No response.";
     }
+
+    public Task<string> ExtractRecipeFromImageAsync(string base64Image, string mimeType)
+    {
+        const string prompt = """
+            You are a recipe extraction assistant. Read the image and return only the recipe text.
+            Include the title (if visible), ingredients list, and step-by-step instructions.
+            Do not add extra commentary or formatting beyond the recipe content.
+            """;
+
+        return AskWithImageAsync(prompt, base64Image, mimeType);
+    }
 }

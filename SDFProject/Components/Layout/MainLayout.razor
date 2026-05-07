@@ -1,6 +1,7 @@
 ﻿@inherits LayoutComponentBase
 @inject UserSession UserSession
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 @implements IDisposable
 
 @if (!UserSession.IsLoggedIn)
@@ -77,7 +78,7 @@ else
                         <span class="user-email">@UserSession.Email</span>
                     </div>
                 </div>
-                <button class="logout-btn" @onclick="Logout" title="Sign out">
+                <button class="logout-btn" @onclick="ShowLogoutConfirm" title="Sign out">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
                         <polyline points="16 17 21 12 16 7" />
@@ -155,6 +156,22 @@ else
 }
 @* end else (IsLoggedIn) *@
 
+@if (_showLogoutConfirm)
+{
+    <div class="modal-overlay" @onclick="CancelLogout">
+        <div class="modal" @onclick:stopPropagation="true">
+            <div class="modal__body">
+                <h3 class="modal__title">Sign out?</h3>
+                <p>You’ll need to sign in again to continue.</p>
+                <div class="modal__actions">
+                    <button class="btn btn--secondary" @onclick="CancelLogout">Cancel</button>
+                    <button class="btn btn--primary" style="background:#EF4444" @onclick="ConfirmLogout">Sign out</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 <style>
     .sidebar-footer {
         display: flex;
@@ -183,6 +200,7 @@ else
 
 @code {
     private bool _mobileSidebarOpen = false;
+    private bool _showLogoutConfirm = false;
 
     protected override void OnInitialized()
     {
@@ -208,8 +226,13 @@ else
 
     private void ToggleMobileSidebar() => _mobileSidebarOpen = !_mobileSidebarOpen;
 
-    private void Logout()
+    private void ShowLogoutConfirm() => _showLogoutConfirm = true;
+
+    private void CancelLogout() => _showLogoutConfirm = false;
+
+    private void ConfirmLogout()
     {
+        _showLogoutConfirm = false;
         UserSession.Logout();
         Nav.NavigateTo("/login");
     }
