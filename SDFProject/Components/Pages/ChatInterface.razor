@@ -116,6 +116,7 @@
     private bool _isListening = false;
     private List<ChatMessage> _messages = new();
     private List<Recipe> _myRecipes = new();
+    private DateTime _lastMessageTime = DateTime.MinValue;
 
     private string[] _suggestions = {
         "Give me a pasta recipe with 5 ingredients",
@@ -135,45 +136,60 @@
     {
         if (string.IsNullOrWhiteSpace(_inputText)) return;
 
+        // Prevent sending more than once every 5 seconds
+        if ((DateTime.Now - _lastMessageTime).TotalSeconds < 5) return;
+        _lastMessageTime = DateTime.Now;
+
         var userText = _inputText.Trim();
         _inputText = "";
         _messages.Add(new(userText, true, DateTime.Now.ToString("h:mm tt")));
         _isTyping = true;
         StateHasChanged();
 
-        // Build prompt — attach recipe context if user mentions a recipe
-        string prompt = userText;
-        var matchedRecipe = _myRecipes.FirstOrDefault(r =>
-            userText.Contains(r.Title, StringComparison.OrdinalIgnoreCase));
+        string reply;
 
-        if (matchedRecipe != null)
+        try
         {
-            var reply = await GeminiService.AskAboutRecipeAsync(matchedRecipe, userText);
-            _isTyping = false;
-            var msg = new ChatMessage(reply, false, DateTime.Now.ToString("h:mm tt"));
-            _messages.Add(msg);
-            await JS.InvokeVoidAsync("speakText", reply); // auto-read AI responses
-        }
-        else
-        {
-            // Check if user wants a recipe dictated
-            if (userText.Contains("dictate", StringComparison.OrdinalIgnoreCase) ||
-                userText.Contains("read me", StringComparison.OrdinalIgnoreCase) ||
-                userText.Contains("read aloud", StringComparison.OrdinalIgnoreCase))
+            var matchedRecipe = _myRecipes.FirstOrDefault(r =>
+                userText.Contains(r.Title, StringComparison.OrdinalIgnoreCase));
+
+            if (matchedRecipe != null)
             {
-                var latest = _myRecipes.FirstOrDefault();
-                if (latest != null)
-                    prompt = $"Please dictate this recipe in a friendly step-by-step way suitable for speaking aloud:\n\nTitle: {latest.Title}\nIngredients: {latest.Ingredients}\nInstructions: {latest.Instructions}";
+                reply = await GeminiService.AskAboutRecipeAsync(matchedRecipe, userText);
             }
+            else
+            {
+                string prompt = userText;
 
-            var reply = await GeminiService.AskAsync(prompt);
-            _isTyping = false;
-            var msg = new ChatMessage(reply, false, DateTime.Now.ToString("h:mm tt"));
-            _messages.Add(msg);
+                if (userText.Contains("dictate", StringComparison.OrdinalIgnoreCase) ||
+                    userText.Contains("read me", StringComparison.OrdinalIgnoreCase) ||
+                    userText.Contains("read aloud", StringComparison.OrdinalIgnoreCase))
+                {
+                    var latest = _myRecipes.FirstOrDefault();
+                    if (latest != null)
+                        prompt = $"Please dictate this recipe in a friendly step-by-step way suitable for speaking aloud:\n\nTitle: {latest.Title}\nIngredients: {latest.Ingredients}\nInstructions: {latest.Instructions}";
+                }
+
+                reply = await GeminiService.AskAsync(prompt);
+            }
+        }
+        catch (Exception ex)
+        {
+            reply = $"Sorry, there was an error: {ex.Message}";
+        }
+
+        _isTyping = false;
+        _messages.Add(new(reply, false, DateTime.Now.ToString("h:mm tt")));
+        StateHasChanged();
+
+        // Speak AFTER StateHasChanged — wrapped in try/catch so a
+        // disconnected circuit doesn't crash the whole component
+        try
+        {
             await JS.InvokeVoidAsync("speakText", reply);
         }
-
-        StateHasChanged();
+        catch (JSDisconnectedException) { /* circuit closed, ignore */ }
+        catch (TaskCanceledException) { /* navigated away, ignore */ }
     }
 
     private async Task SendSuggestion(string s)
@@ -182,8 +198,15 @@
         await SendMessage();
     }
 
-    private async Task SpeakMessage(string text) =>
-    await JS.InvokeVoidAsync("speakText", text);
+    private async Task SpeakMessage(string text)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("speakText", text);
+        }
+        catch (JSDisconnectedException) { }
+        catch (TaskCanceledException) { }
+    }
 
     private async Task AskAbout(Recipe recipe)
     {
@@ -220,8 +243,15 @@
         StateHasChanged();
     }
 
-    private async Task StopSpeaking() =>
-        await JS.InvokeVoidAsync("stopSpeaking");
+    private async Task StopSpeaking()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("stopSpeaking");
+        }
+        catch (JSDisconnectedException) { }
+        catch (TaskCanceledException) { }
+    }
 
     private async Task OnKeyDown(KeyboardEventArgs e)
     {

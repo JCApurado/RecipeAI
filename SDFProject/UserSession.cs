@@ -36,7 +36,8 @@ public class UserSession
         _supabaseService = supabaseService;
     }
 
-    public async Task InitializeAsync()
+    // REMOVE the async keyword since there's no await:
+    public Task InitializeAsync()
     {
         try
         {
@@ -46,6 +47,7 @@ public class UserSession
         }
         catch { }
         OnChange?.Invoke();
+        return Task.CompletedTask;
     }
 
     private void LoadFromUser(User user)

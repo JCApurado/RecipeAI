@@ -16,6 +16,13 @@ builder.Services.AddScoped<UserSession>();
 builder.Services.AddScoped<RecipeService>();
 builder.Services.AddScoped<DocxService>();
 builder.Services.AddHttpClient<GeminiService>();
+builder.Services.AddServerSideBlazor(opt =>
+{
+    opt.DetailedErrors = builder.Environment.IsDevelopment();
+    opt.DisconnectedCircuitMaxRetained = 100;
+    opt.DisconnectedCircuitRetentionPeriod = TimeSpan.FromMinutes(10);
+    opt.JSInteropDefaultCallTimeout = TimeSpan.FromMinutes(2);
+});
 
 var app = builder.Build();
 

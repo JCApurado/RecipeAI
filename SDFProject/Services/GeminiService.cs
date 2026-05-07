@@ -30,15 +30,20 @@ public class GeminiService
         }
         };
 
+        int[] waitSeconds = { 15, 30, 60 }; // wait longer each retry
+
         for (int attempt = 0; attempt < 3; attempt++)
         {
             var response = await _http.PostAsJsonAsync(url, body);
 
             if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
             {
-                // Wait 10 seconds before retrying
-                await Task.Delay(10000);
-                continue;
+                if (attempt < 2)
+                {
+                    await Task.Delay(waitSeconds[attempt] * 1000);
+                    continue;
+                }
+                return "The AI is rate limited right now. Please wait a minute and try again.";
             }
 
             response.EnsureSuccessStatusCode();
@@ -54,7 +59,7 @@ public class GeminiService
                 .GetString() ?? "No response from Gemini.";
         }
 
-        return "The AI is busy right now. Please wait a moment and try again.";
+        return "Could not get a response after multiple attempts. Please try again later.";
     }
 
     public async Task<string> AskAboutRecipeAsync(Recipe recipe, string userQuestion)
