@@ -4,6 +4,7 @@ using SDFProject.Services;
 using Supabase.Postgrest.Attributes;
 using Supabase.Postgrest.Models;
 using System.Text.Json.Serialization;
+using Newtonsoft.Json;
 
 namespace SDFProject.Services;
 
@@ -56,9 +57,10 @@ public class Recipe : BaseModel
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
     // Helpers (not stored in DB)
-    [JsonIgnore]
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
     public List<string> IngredientList =>
-        Ingredients.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
+    Ingredients.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
 }
 
 public class RecipeService

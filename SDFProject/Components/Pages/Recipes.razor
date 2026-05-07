@@ -286,7 +286,19 @@
     {
         _aiResponse = "Thinking...";
         StateHasChanged();
-        _aiResponse = await GeminiService.AskAboutRecipeAsync(_viewingRecipe!, "Please give me a summary of this recipe and any helpful tips.");
+
+        try
+        {
+            _aiResponse = await GeminiService.AskAboutRecipeAsync(
+                _viewingRecipe!,
+                "Please give me a summary of this recipe and any helpful tips.");
+        }
+        catch (Exception ex)
+        {
+            _aiResponse = $"Error: {ex.Message}";
+        }
+
+        StateHasChanged();
     }
 
     private async Task SpeakRecipe(Recipe recipe)

@@ -3,8 +3,12 @@ using SDFProject.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Enable detailed Blazor errors for debugging
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
+    .AddInteractiveServerComponents(options =>
+    {
+        options.DetailedErrors = builder.Environment.IsDevelopment();
+    });
 
 // Services
 builder.Services.AddSingleton<SupabaseClientService>();

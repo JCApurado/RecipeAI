@@ -11,33 +11,50 @@ public class GeminiService
     public GeminiService(IConfiguration config, HttpClient http)
     {
         _http = http;
-        _apiKey = config["Gemini:ApiKey"] ?? throw new Exception("Gemini API key not configured");
+        _apiKey = config["Gemini:ApiKey"]
+            ?? throw new Exception("Gemini API key not configured - check appsettings.json");
+
+        if (_apiKey == "YOUR_GEMINI_API_KEY" || _apiKey.Length < 10)
+            throw new Exception("Gemini API key is still a placeholder - replace it in appsettings.json");
     }
 
     public async Task<string> AskAsync(string prompt)
     {
-        var url = $"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={_apiKey}";
+        var url = $"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={_apiKey}";
 
         var body = new
         {
             contents = new[]
             {
-                new { parts = new[] { new { text = prompt } } }
-            }
+            new { parts = new[] { new { text = prompt } } }
+        }
         };
 
-        var response = await _http.PostAsJsonAsync(url, body);
-        response.EnsureSuccessStatusCode();
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            var response = await _http.PostAsJsonAsync(url, body);
 
-        var json = await response.Content.ReadAsStringAsync();
-        var doc = JsonDocument.Parse(json);
+            if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+            {
+                // Wait 10 seconds before retrying
+                await Task.Delay(10000);
+                continue;
+            }
 
-        return doc.RootElement
-            .GetProperty("candidates")[0]
-            .GetProperty("content")
-            .GetProperty("parts")[0]
-            .GetProperty("text")
-            .GetString() ?? "No response from Gemini.";
+            response.EnsureSuccessStatusCode();
+
+            var json = await response.Content.ReadAsStringAsync();
+            var doc = JsonDocument.Parse(json);
+
+            return doc.RootElement
+                .GetProperty("candidates")[0]
+                .GetProperty("content")
+                .GetProperty("parts")[0]
+                .GetProperty("text")
+                .GetString() ?? "No response from Gemini.";
+        }
+
+        return "The AI is busy right now. Please wait a moment and try again.";
     }
 
     public async Task<string> AskAboutRecipeAsync(Recipe recipe, string userQuestion)
@@ -68,7 +85,7 @@ public class GeminiService
 
     public async Task<string> AskWithImageAsync(string prompt, string base64Image, string mimeType)
     {
-        var url = $"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={_apiKey}";
+        var url = $"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={_apiKey}";
 
         var body = new
         {

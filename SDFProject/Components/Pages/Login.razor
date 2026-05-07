@@ -1,5 +1,6 @@
 ﻿@page "/login"
 @rendermode InteractiveServer
+@layout Layout.EmptyLayout
 @inject UserSession UserSession
 @inject NavigationManager Nav
 
@@ -7,7 +8,6 @@
 
 <div class="auth-page">
     <div class="auth-card">
-        <!-- Logo -->
         <div class="auth-logo">
             <div class="auth-logo__icon">
                 <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -24,28 +24,25 @@
         <h1 class="auth-title">Welcome back!</h1>
         <p class="auth-subtitle">Sign in to your account to continue cooking</p>
 
-        <!-- Error message -->
         @if (_errorMessage is not null)
         {
             <div class="auth-alert">⚠️ @_errorMessage</div>
         }
 
-        <!-- Form -->
         <div class="auth-form">
             <div class="form-group">
                 <label class="form-label">Email address</label>
                 <input type="email"
-                       class="form-control @(_errorMessage is not null ? "input--error" : "")"
+                       class="form-control"
                        placeholder="you@example.com"
                        @bind="_email"
                        @onkeydown="OnKeyDown" />
             </div>
-
             <div class="form-group">
                 <label class="form-label">Password</label>
                 <div class="input-with-toggle">
                     <input type="@(_showPassword ? "text" : "password")"
-                           class="form-control @(_errorMessage is not null ? "input--error" : "")"
+                           class="form-control"
                            placeholder="Enter your password"
                            @bind="_password"
                            @onkeydown="OnKeyDown" />
@@ -54,8 +51,7 @@
                     </button>
                 </div>
             </div>
-
-            <button class="btn btn--primary btn--full @(_isLoading ? "btn--loading" : "")"
+            <button class="btn btn--primary btn--full"
                     @onclick="HandleLogin"
                     disabled="@_isLoading">
                 @if (_isLoading)
@@ -175,11 +171,7 @@
 
         .form-control:focus {
             border-color: #EA580C;
-            box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.1);
-        }
-
-        .form-control.input--error {
-            border-color: #EF4444;
+            box-shadow: 0 0 0 3px rgba(234,88,12,0.1);
         }
 
     .input-with-toggle {
@@ -200,7 +192,6 @@
         cursor: pointer;
         font-size: 1rem;
         padding: 0.2rem;
-        line-height: 1;
     }
 
     .btn--primary {
@@ -212,15 +203,11 @@
         font-size: 0.95rem;
         font-weight: 600;
         cursor: pointer;
-        transition: background 0.15s, transform 0.1s;
+        transition: background 0.15s;
     }
 
         .btn--primary:hover:not(:disabled) {
             background: #C2410C;
-        }
-
-        .btn--primary:active:not(:disabled) {
-            transform: scale(0.98);
         }
 
         .btn--primary:disabled {
@@ -281,7 +268,7 @@
     {
         await UserSession.InitializeAsync();
         if (UserSession.IsLoggedIn)
-            Nav.NavigateTo("/");
+            Nav.NavigateTo("/", forceLoad: false);
     }
 
     private async Task HandleLogin()
@@ -303,7 +290,7 @@
         if (error != null)
             _errorMessage = error;
         else
-            Nav.NavigateTo("/");
+            Nav.NavigateTo("/", forceLoad: true);
     }
 
     private async Task OnKeyDown(KeyboardEventArgs e)

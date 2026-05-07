@@ -12,6 +12,48 @@
 
 <body>
     <Routes />
+
+    <script>
+        window.startSpeechRecognition = () => {
+            return new Promise((resolve, reject) => {
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                if (!SpeechRecognition) {
+                    reject("Speech recognition not supported in this browser.");
+                    return;
+                }
+                const recognition = new SpeechRecognition();
+                recognition.lang = 'en-US';
+                recognition.interimResults = false;
+                recognition.maxAlternatives = 1;
+                recognition.onresult = e => resolve(e.results[0][0].transcript);
+                recognition.onerror = e => reject(e.error);
+                recognition.start();
+            });
+        };
+
+        window.speakText = (text) => {
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.rate = 0.95;
+            utterance.pitch = 1;
+            utterance.volume = 1;
+            const voices = window.speechSynthesis.getVoices();
+            const preferred = voices.find(v =>
+                v.name.includes('Google') ||
+                v.name.includes('Natural') ||
+                v.lang === 'en-US'
+            );
+            if (preferred) utterance.voice = preferred;
+            window.speechSynthesis.speak(utterance);
+        };
+
+        window.stopSpeaking = () => {
+            window.speechSynthesis.cancel();
+        };
+
+        window.isSpeaking = () => window.speechSynthesis.speaking;
+    </script>
+
     <script src="_framework/blazor.web.js"></script>
 </body>
 
