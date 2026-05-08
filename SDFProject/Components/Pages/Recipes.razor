@@ -18,7 +18,7 @@
             <div style="display:flex;gap:0.5rem">
                 @if (!_isEditing)
                 {
-                    <button class="btn btn--secondary" @onclick="() => _isEditing = true">✏️ Edit</button>
+                    <button class="btn btn--secondary" @onclick="StartEdit">✏️ Edit</button>
                     <button class="btn btn--primary" @onclick="AskAiAboutRecipe">💬 Ask AI</button>
                     <button class="btn btn--ghost" @onclick="() => SpeakRecipe(_viewingRecipe)">🔊 Read Aloud</button>
                     <button class="btn btn--ghost" style="color:#EF4444" @onclick="() => DeleteRecipe(_viewingRecipe.Id)">🗑️ Delete</button>
@@ -263,31 +263,25 @@
     private void CancelEdit()
     {
         _isEditing = false;
-        if (_viewingRecipe != null)
-        {
-            _editTitle = _viewingRecipe.Title;
+        _editTitle = _viewingRecipe.Title;
             _editCategory = _viewingRecipe.Category;
             _editPrepTime = _viewingRecipe.PrepTime;
             _editServings = _viewingRecipe.Servings;
             _editDescription = _viewingRecipe.Description;
             _editIngredients = _viewingRecipe.Ingredients;
             _editInstructions = _viewingRecipe.Instructions;
-        }
     }
 
     private void StartEdit()
     {
         _isEditing = true;
-        if (_viewingRecipe != null)
-        {
-            _editTitle = _viewingRecipe.Title;
-            _editCategory = _viewingRecipe.Category;
-            _editPrepTime = _viewingRecipe.PrepTime;
-            _editServings = _viewingRecipe.Servings;
-            _editDescription = _viewingRecipe.Description;
-            _editIngredients = _viewingRecipe.Ingredients;
-            _editInstructions = _viewingRecipe.Instructions;
-        }
+        _editTitle = _viewingRecipe.Title;
+        _editCategory = _viewingRecipe.Category;
+        _editPrepTime = _viewingRecipe.PrepTime;
+        _editServings = _viewingRecipe.Servings;
+        _editDescription = _viewingRecipe.Description;
+        _editIngredients = _viewingRecipe.Ingredients;
+        _editInstructions = _viewingRecipe.Instructions;
     }
 
     private async Task SaveEdit()
