@@ -1,90 +1,266 @@
 @page "/history"
 @rendermode InteractiveServer
+@inject UserSession UserSession
+@inject NavigationManager Nav
+@implements IAsyncDisposable
+@using SDFProject.Models
 
 <PageTitle>History - Recipe Assistant</PageTitle>
 
 <div class="page-content">
     <div class="page-header">
         <div>
-            <h1 class="page-title">History</h1>
-            <p class="page-subtitle">Your recent activity</p>
+            <h1 class="page-title">Chat History</h1>
+            <p class="page-subtitle">Your past conversations</p>
         </div>
-        <button class="btn btn--ghost" @onclick="() => _items.Clear()">Clear All</button>
+        <div style="display:flex;gap:0.5rem">
+            <button class="btn btn--primary" @onclick="NewChat">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/></svg>
+                New Chat
+            </button>
+            @if (_conversations.Any())
+            {
+                <button class="btn btn--ghost" style="color:#EF4444" @onclick="ShowClearConfirm">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                    Clear All
+                </button>
+            }
+        </div>
     </div>
 
-    <div class="history-filters">
-        @foreach (var f in new[] { "All", "Chats", "Recipes", "Uploads" })
-        {
-            <button class="chip @(_filter == f ? "chip--active" : "")" @onclick="() => _filter = f">@f</button>
-        }
-    </div>
+    @* Search *@
+    @if (_conversations.Any() || !string.IsNullOrWhiteSpace(_search))
+    {
+        <div class="history-search">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:#9CA3AF;flex-shrink:0"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="text" class="history-search__input" placeholder="Search conversations..." @bind="_search" @bind:event="oninput" />
+        </div>
+    }
 
-    @if (!FilteredItems.Any())
+    @if (_loading)
+    {
+        <div class="history-loading">
+            <div class="history-loading__spinner"></div>
+            <p>Loading conversations...</p>
+        </div>
+    }
+    else if (!FilteredConversations.Any())
     {
         <div class="empty-state">
-            <div class="empty-state__icon">📋</div>
-            <h3>No history yet</h3>
-            <p>Your activity will appear here as you use the app.</p>
+            <div class="empty-state__icon">
+                <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <h3>@(string.IsNullOrWhiteSpace(_search) ? "No conversations yet" : "No results found")</h3>
+            <p>@(string.IsNullOrWhiteSpace(_search) ? "Start a chat and your conversations will appear here." : "Try a different search term.")</p>
+            @if (string.IsNullOrWhiteSpace(_search))
+            {
+                <button class="btn btn--primary" style="margin-top:1rem" @onclick="NewChat">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/></svg>
+                    Start a conversation
+                </button>
+            }
         </div>
     }
     else
     {
-        <div class="history-list">
-            @foreach (var group in FilteredItems.GroupBy(i => i.Date))
-            {
-                <div class="history-group">
-                    <h3 class="history-group__date">@group.Key</h3>
-                    @foreach (var item in group)
+        @* Date-grouped conversation list *@
+        @foreach (var group in GroupedConversations)
+        {
+            <div class="history-date-group">
+                <div class="history-date-group__label">@group.Key</div>
+                <div class="history-date-group__items">
+                    @foreach (var conv in group.Value)
                     {
-                        <div class="history-item">
-                            <div class="activity-icon activity-icon--@item.Type">
-                                @if (item.Type == "chat")
-                                {
-                                    <span>💬</span>
-                                }
-                                else if (item.Type == "upload")
-                                {
-                                    <span>⬆️</span>
-                                }
-                                else
-                                {
-                                    <span>📖</span>
-                                }
+                        <div class="history-conv @(_hoveredId == conv.ConversationId ? "history-conv--hover" : "")"
+                             @onmouseenter="() => _hoveredId = conv.ConversationId"
+                             @onmouseleave="() => _hoveredId = null">
+                            <div class="history-conv__main" @onclick="() => OpenConversation(conv)">
+                                <div class="history-conv__icon">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 21 1.9-5.7a8.5 8.5 0 1 1 3.8 3.8z"/></svg>
+                                </div>
+                                <div class="history-conv__body">
+                                    <p class="history-conv__title">@conv.Title</p>
+                                    <p class="history-conv__preview">@conv.LastMessage</p>
+                                </div>
+                                <span class="history-conv__time">@FormatRelativeTime(conv.LastMessageTime)</span>
                             </div>
-                            <div class="history-item__body">
-                                <p class="history-item__title">@item.Title</p>
-                                <p class="history-item__sub">@item.Subtitle</p>
-                            </div>
-                            <span class="history-item__time">@item.Time</span>
+                            @if (_hoveredId == conv.ConversationId)
+                            {
+                                <button class="history-conv__delete" @onclick="() => ConfirmDelete(conv)" @onclick:stopPropagation="true" title="Delete conversation">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                                </button>
+                            }
                         </div>
                     }
                 </div>
-            }
-        </div>
+            </div>
+        }
     }
 </div>
 
+@* Delete Confirmation Modal *@
+@if (_deleteTarget != null)
+{
+    <div class="modal-overlay" @onclick="CancelDelete">
+        <div class="modal" @onclick:stopPropagation="true">
+            <div class="modal__body">
+                <h3 class="modal__title">Delete conversation?</h3>
+                <p style="color:#6B7280;font-size:14px;margin:8px 0 16px">
+                    "<strong>@Truncate(_deleteTarget.Title, 40)</strong>" will be permanently deleted.
+                </p>
+                <div class="modal__actions">
+                    <button class="btn btn--secondary" @onclick="CancelDelete">Cancel</button>
+                    <button class="btn btn--primary" style="background:#EF4444" @onclick="ExecuteDelete">Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* Clear All Confirmation Modal *@
+@if (_showClearAll)
+{
+    <div class="modal-overlay" @onclick="() => _showClearAll = false">
+        <div class="modal" @onclick:stopPropagation="true">
+            <div class="modal__body">
+                <h3 class="modal__title">Clear all conversations?</h3>
+                <p style="color:#6B7280;font-size:14px;margin:8px 0 16px">
+                    All @_conversations.Count conversation(s) will be permanently deleted. This cannot be undone.
+                </p>
+                <div class="modal__actions">
+                    <button class="btn btn--secondary" @onclick="() => _showClearAll = false">Cancel</button>
+                    <button class="btn btn--primary" style="background:#EF4444" @onclick="ClearAllAsync">Delete all</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
-    private string _filter = "All";
+    private List<ConversationSummary> _conversations = new();
+    private bool _loading = true;
+    private string _search = "";
+    private string? _hoveredId;
+    private ConversationSummary? _deleteTarget;
+    private bool _showClearAll = false;
 
-    private List<HistoryItem> _items = new()
+    protected override async Task OnInitializedAsync()
     {
-        new("chat", "Asked about pasta substitutes", "Suggested gluten-free options", "2:30 PM", "Today"),
-        new("recipe", "Viewed Chicken Tikka Masala", "Saved to favorites", "11:15 AM", "Today"),
-        new("upload", "Uploaded Grandma's Lasagna", "Successfully processed", "9:00 AM", "Today"),
-        new("chat", "7-ingredient dinner ideas", "Got 5 recipe suggestions", "6:45 PM", "Yesterday"),
-        new("recipe", "Saved Chocolate Lava Cake", "Added to My Recipes", "3:20 PM", "Yesterday"),
-        new("chat", "Wine pairing for pasta", "Recommended Chianti and Pinot Grigio", "8:00 PM", "2 days ago"),
-        new("upload", "Uploaded Thai Basil Stir Fry", "Successfully processed", "1:00 PM", "2 days ago"),
-    };
+        _loading = true;
+        StateHasChanged();
 
-    private IEnumerable<HistoryItem> FilteredItems => _filter switch
+        await UserSession.InitializeAsync();
+        _conversations = await UserSession.LoadConversationListAsync();
+        _loading = false;
+
+        UserSession.OnChange += OnUserSessionChanged;
+    }
+
+    private IEnumerable<ConversationSummary> FilteredConversations =>
+        string.IsNullOrWhiteSpace(_search)
+            ? _conversations
+            : _conversations.Where(c =>
+                c.Title.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+                c.LastMessage.Contains(_search, StringComparison.OrdinalIgnoreCase));
+
+    private Dictionary<string, List<ConversationSummary>> GroupedConversations
     {
-        "Chats" => _items.Where(i => i.Type == "chat"),
-        "Recipes" => _items.Where(i => i.Type == "recipe"),
-        "Uploads" => _items.Where(i => i.Type == "upload"),
-        _ => _items
-    };
+        get
+        {
+            var now = DateTime.Now;
+            var today = now.Date;
+            var yesterday = today.AddDays(-1);
+            var week = today.AddDays(-7);
+            var month = today.AddDays(-30);
 
-    record HistoryItem(string Type, string Title, string Subtitle, string Time, string Date);
+            var groups = new Dictionary<string, List<ConversationSummary>>();
+
+            foreach (var conv in FilteredConversations)
+            {
+                var localTime = conv.LastMessageTime.ToLocalTime();
+                string label;
+
+                if (localTime.Date == today)
+                    label = "Today";
+                else if (localTime.Date == yesterday)
+                    label = "Yesterday";
+                else if (localTime.Date > week)
+                    label = "Previous 7 Days";
+                else if (localTime.Date > month)
+                    label = "Previous 30 Days";
+                else
+                    label = localTime.ToString("MMMM yyyy");
+
+                if (!groups.ContainsKey(label))
+                    groups[label] = new();
+                groups[label].Add(conv);
+            }
+
+            return groups;
+        }
+    }
+
+    private void OnUserSessionChanged() => InvokeAsync(StateHasChanged);
+
+    private void OpenConversation(ConversationSummary conv)
+    {
+        // Navigate to chat with this conversation ID as a query parameter
+        Nav.NavigateTo($"/chat?cid={conv.ConversationId}");
+    }
+
+    private void NewChat()
+    {
+        UserSession.StartNewConversation();
+        Nav.NavigateTo("/chat");
+    }
+
+    private void ShowClearConfirm() => _showClearAll = true;
+
+    private async Task ClearAllAsync()
+    {
+        _showClearAll = false;
+        await UserSession.ClearChatHistoryAsync();
+        _conversations.Clear();
+        StateHasChanged();
+    }
+
+    private void ConfirmDelete(ConversationSummary conv) => _deleteTarget = conv;
+    private void CancelDelete() => _deleteTarget = null;
+
+    private async Task ExecuteDelete()
+    {
+        if (_deleteTarget == null) return;
+        var id = _deleteTarget.ConversationId;
+        _deleteTarget = null;
+
+        await UserSession.DeleteConversationAsync(id);
+        _conversations.RemoveAll(c => c.ConversationId == id);
+        StateHasChanged();
+    }
+
+    private static string Truncate(string? s, int max)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        return s.Length <= max ? s : s[..max].TrimEnd() + "…";
+    }
+
+    private static string FormatRelativeTime(DateTime dt)
+    {
+        var local = dt.ToLocalTime();
+        var diff = DateTime.Now - local;
+
+        if (diff.TotalMinutes < 1) return "Just now";
+        if (diff.TotalMinutes < 60) return $"{(int)diff.TotalMinutes}m ago";
+        if (diff.TotalHours < 24) return $"{(int)diff.TotalHours}h ago";
+        if (diff.TotalDays < 2) return "Yesterday";
+        if (diff.TotalDays < 7) return $"{(int)diff.TotalDays}d ago";
+        return local.ToString("MMM d");
+    }
+
+    async ValueTask IAsyncDisposable.DisposeAsync()
+    {
+        if (UserSession != null)
+            UserSession.OnChange -= OnUserSessionChanged;
+        await Task.CompletedTask;
+    }
 }
