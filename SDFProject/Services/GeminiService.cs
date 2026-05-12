@@ -1,7 +1,10 @@
-﻿using System.Net.Http.Headers;
+using DocumentFormat.OpenXml.Drawing;
+using DocumentFormat.OpenXml.EMMA;
+using DocumentFormat.OpenXml.Vml.Office;
+using SDFProject.Models;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using SDFProject.Models;
 
 namespace SDFProject.Services;
 
@@ -93,7 +96,7 @@ public class GeminiService
         return "Could not get a response after multiple attempts. Please try again later.";
     }
 
-    public async Task<string> AskAboutRecipeAsync(Recipe recipe, string userQuestion, IReadOnlyList<ChatMessage>? history = null)
+    /*public async Task<string> AskAboutRecipeAsync(Recipe recipe, string userQuestion, IReadOnlyList<ChatMessage>? history = null)
     {
         var prompt = $"""
             You are a helpful cooking assistant. The user is asking about the following recipe:
@@ -117,21 +120,108 @@ public class GeminiService
             """;
 
         return await AskAsync(prompt, history);
+    }*/
+
+    public async Task<string> AskAboutRecipeAsync(Recipe recipe, string userQuestion, IReadOnlyList<ChatMessage>? history = null)
+    {
+        var prompt =
+            "You are a cooking assistant. You ONLY know about the following recipe.\n" +
+            "Do NOT add, invent, or suggest anything not listed below.\n" +
+            "Use EXACTLY the ingredients and steps provided — do not paraphrase or summarize them.\n\n" +
+            "=== RECIPE DATA ===\n" +
+            "Title: " + recipe.Title + "\n" +
+            "Description: " + recipe.Description + "\n" +
+            "Category: " + recipe.Category + "\n" +
+            "Prep Time: " + recipe.PrepTime + "\n" +
+            "Servings: " + recipe.Servings + "\n\n" +
+            "--- INGREDIENTS (use ONLY these, word for word) ---\n" +
+            recipe.Ingredients + "\n\n" +
+            "--- INSTRUCTIONS (follow ONLY these steps, word for word) ---\n" +
+            recipe.Instructions + "\n\n" +
+            "=== END OF RECIPE DATA ===\n\n" +
+            "User question: " + userQuestion + "\n\n" +
+            "Rules:\n" +
+            "- If asked to dictate or read the recipe, read ALL the steps above exactly as written\n" +
+            "- Never skip or combine steps\n" +
+            "- Never add ingredients not listed above\n" +
+            "- Never suggest alternatives unless asked\n";
+
+        return await AskAsync(prompt, history);
     }
 
     public async Task<string> AskWithImageAsync(string prompt, string base64Image, string mimeType)
     {
-        return "Groq's llama3-70b-8192 model does not support images.";
+        var url = "https://api.groq.com/openai/v1/chat/completions";
+
+        var body = new
+        {
+            model = "meta-llama/llama-4-scout-17b-16e-instruct",
+            messages = new[]
+            {
+                new
+                {
+                    role = "user",
+                    content = new object[]
+                    {
+                        new { type = "text", text = prompt },
+                        new { type = "image_url", image_url = new { url = $"data:{mimeType};base64,{base64Image}" } }
+                    }
+                }
+            },
+            temperature = 0.5,
+            max_tokens = 1024
+        };
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = JsonContent.Create(body)
+            };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
+
+            var response = await _http.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorBody = await response.Content.ReadAsStringAsync();
+                return $"Groq Vision error: {errorBody}";
+            }
+
+            var json = await response.Content.ReadAsStringAsync();
+            var doc = JsonDocument.Parse(json);
+            return doc.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString() ?? "No response.";
+        }
+        catch (Exception ex)
+        {
+            return $"Error: {ex.Message}";
+        }
     }
 
     public Task<string> ExtractRecipeFromImageAsync(string base64Image, string mimeType)
     {
-        const string prompt = """
-            You are a recipe extraction assistant. Read the image and return only the recipe text.
-            Include the title (if visible), ingredients list, and step-by-step instructions.
-            Do not add extra commentary or formatting beyond the recipe content.
-            """;
-
-        return AskWithImageAsync(prompt, base64Image, mimeType);
+        return AskWithImageAsync(GetJsonPrompt(), base64Image, mimeType);
     }
+
+    public Task<string> ExtractRecipeFromTextAsync(string text)
+    {
+        return AskAsync(GetJsonPrompt() + "\n\nTEXT CONTENT:\n" + text);
+    }
+
+    private string GetJsonPrompt() => """
+        Look at the provided content (image or text) and extract the recipe data. 
+        If it is a photo of a dish, identify it and provide a standard recipe.
+        If it is text or a photo of text, extract the data accurately.
+        
+        YOU MUST RETURN ONLY A VALID JSON OBJECT WITH NO MARKDOWN CODE BLOCKS OR EXTRA TEXT.
+        JSON Structure:
+        {
+          "Title": "string",
+          "Category": "Italian|Asian|Mexican|American|Vegetarian|Dessert|Other",
+          "PrepTime": "string (e.g. 30 min)",
+          "Servings": number,
+          "Description": "string",
+          "Ingredients": "string (one per line)",
+          "Instructions": "string (step by step)"
+        }
+        """;
 }

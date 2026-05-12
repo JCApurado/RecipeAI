@@ -1,0 +1,37 @@
+@using Microsoft.AspNetCore.Components
+
+@if (Name == "pasta" || Emoji == "🍝")
+{
+    <svg xmlns="http://www.w3.org/2000/svg" width="@Size" height="@Size" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="@Class"><circle cx="12" cy="12" r="10"/><path d="M8 12c.5-1 1.5-1.5 2.5-1.5s2 .5 2.5 1.5 1.5 1.5 2.5 1.5 2-.5 2.5-1.5"/></svg>
+}
+else if (Name == "soup" || Emoji == "🍜" || Emoji == "🍽️")
+{
+    <svg xmlns="http://www.w3.org/2000/svg" width="@Size" height="@Size" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="@Class"><path d="M12 25c5.523 0 10-4.477 10-10H2c0 5.523 4.477 10 10 10z"/><path d="M19 15V5s0-2-3-2-3 2-3 2v10"/><path d="M11 15V5s0-2-3-2-3 2-3 2v10"/></svg>
+}
+else if (Name == "taco" || Emoji == "🌮")
+{
+    <svg xmlns="http://www.w3.org/2000/svg" width="@Size" height="@Size" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="@Class"><path d="m12 12 9 4-9 5-9-5 9-4Z"/><path d="M12 21v-9"/><path d="m21 16-9-5-9 5"/></svg>
+}
+else if (Name == "burger" || Emoji == "🍔")
+{
+    <svg xmlns="http://www.w3.org/2000/svg" width="@Size" height="@Size" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="@Class"><path d="M4 11a8 8 0 0 1 16 0"/><rect width="20" height="4" x="2" y="11" rx="2"/><path d="M4 15h16a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4Z"/></svg>
+}
+else if (Name == "salad" || Emoji == "🥗")
+{
+    <svg xmlns="http://www.w3.org/2000/svg" width="@Size" height="@Size" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="@Class"><path d="M11 20A7 7 0 0 1 11 6a7 7 0 0 1 0 14Z"/><path d="M16 14c.5-4-3-7-3-7s-3 3-3 7"/><path d="M11 14h.01"/></svg>
+}
+else if (Name == "cake" || Emoji == "🍰")
+{
+    <svg xmlns="http://www.w3.org/2000/svg" width="@Size" height="@Size" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="@Class"><path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8"/><path d="M4 17h16"/><path d="M7 11V7"/><path d="M11 11V3"/><path d="M17 11V7"/></svg>
+}
+else
+{
+    <svg xmlns="http://www.w3.org/2000/svg" width="@Size" height="@Size" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="@Class"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+}
+
+@code {
+    [Parameter] public string? Name { get; set; }
+    [Parameter] public string? Emoji { get; set; }
+    [Parameter] public int Size { get; set; } = 24;
+    [Parameter] public string Class { get; set; } = "";
+}

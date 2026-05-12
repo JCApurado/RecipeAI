@@ -1,4 +1,4 @@
-﻿using Supabase;
+using Supabase;
 using Supabase.Postgrest;
 using SDFProject.Services;
 using Supabase.Postgrest.Attributes;
@@ -149,25 +149,43 @@ public class RecipeService
         return all.Take(count).ToList();
     }
 
-    public static string EmojiForCategory(string cat) => cat switch
+    public async Task<string> UploadImageAsync(byte[] data, string fileName, string contentType)
     {
-        "Italian" => "🍝",
-        "Asian" => "🍜",
-        "Mexican" => "🌮",
-        "American" => "🍔",
-        "Vegetarian" => "🥗",
-        "Dessert" => "🍰",
-        _ => "🍽️"
-    };
+        var bucket = _supabase.Client.Storage.From("recipe-images");
+        
+        // Ensure folder per user
+        var path = $"{_userSession.UserId}/{Guid.NewGuid()}_{fileName}";
+        
+        await bucket.Upload(data, path, new Supabase.Storage.FileOptions { ContentType = contentType });
+        
+        return bucket.GetPublicUrl(path);
+    }
 
-    public static string ColorForCategory(string cat) => cat switch
+    public static string EmojiForCategory(string category)
     {
-        "Italian" => "#FFF3E0",
-        "Asian" => "#E8F5E9",
-        "Mexican" => "#FCE4EC",
-        "American" => "#E3F2FD",
-        "Vegetarian" => "#F1F8E9",
-        "Dessert" => "#F3E5F5",
-        _ => "#F5F5F5"
-    };
+        return category switch
+        {
+            "Italian" => "🍝",
+            "Asian" => "🍜",
+            "Mexican" => "🌮",
+            "American" => "🍔",
+            "Vegetarian" => "🥗",
+            "Dessert" => "🍰",
+            _ => "🍽️"
+        };
+    }
+
+    public static string ColorForCategory(string category)
+    {
+        return category switch
+        {
+            "Italian" => "#FFE0E0",
+            "Asian" => "#E0F7FA",
+            "Mexican" => "#FFF3E0",
+            "American" => "#F1F8E9",
+            "Vegetarian" => "#E8F5E9",
+            "Dessert" => "#FCE4EC",
+            _ => "#F5F5F5"
+        };
+    }
 }

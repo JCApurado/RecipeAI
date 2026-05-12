@@ -4,22 +4,36 @@
 @inject GeminiService GeminiService
 @inject RecipeService RecipeService
 @inject UserSession UserSession
+@inject NavigationManager Nav
 @using SDFProject.Models
+@using Microsoft.AspNetCore.WebUtilities
 
 <PageTitle>Chat Assistant - Recipe Assistant</PageTitle>
 
 <div class="chat-page">
     <div class="chat-header">
         <div class="chat-header__info">
-            <div class="chat-avatar">🤖</div>
+            <div class="chat-avatar">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
+            </div>
             <div>
                 <h2 class="chat-header__title">Recipe AI Assistant</h2>
                 <span class="chat-header__status">Powered by Gemini · Voice enabled</span>
             </div>
         </div>
         <div style="display:flex;gap:0.5rem">
-            <button class="btn btn--ghost" @onclick="StopSpeaking" title="Stop speaking">⏹ Stop</button>
-            <button class="btn btn--ghost" @onclick="ClearChat">🗑 Clear</button>
+            <button class="btn btn--primary btn--sm" @onclick="StartNewChat" title="Start a new conversation">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/></svg>
+                New Chat
+            </button>
+            <button class="btn btn--ghost" @onclick="StopSpeaking" title="Stop speaking">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="5" y="5" rx="2"/></svg>
+                Stop
+            </button>
+            <button class="btn btn--ghost" @onclick="StartNewChat" title="Clear conversation">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>
+                Clear
+            </button>
         </div>
     </div>
 
@@ -27,7 +41,9 @@
         @if (!_messages.Any())
         {
             <div class="chat-welcome">
-                <div class="chat-welcome__icon">🍳</div>
+                <div class="chat-welcome__icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 13.87A4 4 0 0 1 7.41 6a5.11 5.11 0 0 1 1.05-1.54 5 5 0 0 1 7.08 0A5.11 5.11 0 0 1 16.59 6 4 4 0 0 1 18 13.87V21H6Z"/><line x1="6" x2="18" y1="17" y2="17"/></svg>
+                </div>
                 <h3>What would you like to cook?</h3>
                 <p>Ask me anything, or use your voice. I can also dictate any recipe to you!</p>
                 <div class="suggestion-chips">
@@ -43,7 +59,10 @@
                         <div style="display:flex;flex-wrap:wrap;gap:0.5rem">
                             @foreach (var r in _myRecipes.Take(5))
                             {
-                                <button class="chip" @onclick="() => AskAbout(r)">@r.Emoji @r.Title</button>
+                                <button class="chip" @onclick="() => AskAbout(r)" style="display:flex;align-items:center;gap:6px">
+                                    <SymbolIcon Emoji="@r.Emoji" Size="14" /> 
+                                    @r.Title
+                                </button>
                             }
                         </div>
                     </div>
@@ -56,7 +75,9 @@
             <div class="message message--@(msg.IsUser ? "user" : "ai")">
                 @if (!msg.IsUser)
                 {
-                    <div class="message__avatar">🤖</div>
+                    <div class="message__avatar">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
+                    </div>
                 }
                 <div class="message__bubble">
                     <p style="white-space:pre-wrap">@msg.Text</p>
@@ -64,7 +85,9 @@
                         <span class="message__time">@msg.Time</span>
                         @if (!msg.IsUser)
                         {
-                            <button style="background:none;border:none;cursor:pointer;font-size:14px;opacity:0.7" @onclick="() => SpeakMessage(msg.Text)" title="Read aloud">🔊</button>
+                            <button style="background:none;border:none;cursor:pointer;display:flex;align-items:center;opacity:0.7" @onclick="() => SpeakMessage(msg.Text)" title="Read aloud">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                            </button>
                         }
                     </div>
                 </div>
@@ -78,7 +101,9 @@
         @if (_isTyping)
         {
             <div class="message message--ai">
-                <div class="message__avatar">🤖</div>
+                <div class="message__avatar">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
+                </div>
                 <div class="message__bubble message__bubble--typing">
                     <span class="typing-dot"></span>
                     <span class="typing-dot"></span>
@@ -91,14 +116,15 @@
     <div class="chat-input-area">
         <div class="chat-input-row">
             <button class="btn btn--ghost @(_isListening ? "btn--listening" : "")"
-                    style="flex-shrink:0;width:42px;height:42px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;font-size:18px;@(_isListening ? "color:#EF4444" : "")"
+                    style="flex-shrink:0;width:42px;height:42px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;@(_isListening ? "color:#EF4444" : "")"
                     @onclick="ToggleVoice"
                     title="@(_isListening ? "Listening... click to cancel" : "Click to speak")">
-                🎤
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
             </button>
             <textarea class="chat-textarea"
                       placeholder="@(_isListening ? "Listening..." : "Ask about recipes, ingredients, or cooking tips...")"
                       @bind="_inputText"
+                      @bind:event="oninput"
                       @onkeydown="OnKeyDown"
                       rows="1"
                       disabled="@_isListening">
@@ -107,8 +133,18 @@
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></svg>
             </button>
         </div>
-        <p class="chat-hint">🎤 Voice input · 🔊 Click any AI message to hear it · Enter to send</p>
+        <div class="chat-hint" style="display:flex;align-items:center;justify-content:center;gap:12px">
+            <span style="display:flex;align-items:center;gap:4px">
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+                Voice input
+            </span>
+            <span style="display:flex;align-items:center;gap:4px">
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                Click any AI message to hear it
+            </span>
+        </div>
     </div>
+
 </div>
 
 @code {
@@ -131,21 +167,50 @@
     {
         await UserSession.InitializeAsync();
         _myRecipes = await RecipeService.GetAllAsync();
-        _messages = UserSession.ChatHistory.ToList();
+
+        // Check for conversation ID in query string
+        var uri = new Uri(Nav.Uri);
+        var query = QueryHelpers.ParseQuery(uri.Query);
+
+        if (query.TryGetValue("cid", out var cidValues) && !string.IsNullOrEmpty(cidValues.FirstOrDefault()))
+        {
+            // Load existing conversation
+            var cid = cidValues.First()!;
+            await UserSession.LoadConversationAsync(cid);
+            _messages = UserSession.ChatHistory.ToList();
+        }
+        else if (UserSession.ChatHistory.Any() && UserSession.CurrentConversationId != null)
+        {
+            // Resume current conversation
+            _messages = UserSession.ChatHistory.ToList();
+        }
+        else
+        {
+            // Start a fresh conversation
+            UserSession.StartNewConversation();
+            _messages.Clear();
+        }
+    }
+
+    private void StartNewChat()
+    {
+        UserSession.StartNewConversation();
+        _messages.Clear();
+        StateHasChanged();
     }
 
     private async Task SendMessage()
     {
         if (string.IsNullOrWhiteSpace(_inputText)) return;
 
-        if ((DateTime.Now - _lastMessageTime).TotalSeconds < 5) return;
+        if ((DateTime.Now - _lastMessageTime).TotalSeconds < 1) return;
         _lastMessageTime = DateTime.Now;
 
         var userText = _inputText.Trim();
         _inputText = "";
         var userMessage = new ChatMessage(userText, true, DateTime.Now.ToString("h:mm tt"));
         _messages.Add(userMessage);
-        UserSession.AddChatMessage(userMessage);
+        await UserSession.AddChatMessageAsync(userMessage);
         _isTyping = true;
         StateHasChanged();
 
@@ -188,7 +253,7 @@
         _isTyping = false;
         var assistantMessage = new ChatMessage(reply, false, DateTime.Now.ToString("h:mm tt"));
         _messages.Add(assistantMessage);
-        UserSession.AddChatMessage(assistantMessage);
+        await UserSession.AddChatMessageAsync(assistantMessage);
         StateHasChanged();
 
         try
@@ -259,11 +324,5 @@
         {
             await SendMessage();
         }
-    }
-
-    private void ClearChat()
-    {
-        _messages.Clear();
-        UserSession.ClearChatHistory();
     }
 }
