@@ -504,9 +504,20 @@ public class UserSession
         }
     }
 
-    public void Logout()
+    public async Task LogoutAsync()
     {
-        try { _supabase.Client.Auth.SignOut().GetAwaiter().GetResult(); } catch { }
+        try
+        {
+            if (_supabase.Client?.Auth != null)
+            {
+                await _supabase.Client.Auth.SignOut();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[UserSession] Logout error: {ex.Message}");
+        }
+
         FullName = string.Empty;
         Email = string.Empty;
         UserId = null;
