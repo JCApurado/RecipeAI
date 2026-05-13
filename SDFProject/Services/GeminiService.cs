@@ -10,7 +10,7 @@ namespace SDFProject.Services;
 
 public class GeminiService
 {
-    private const string CookingSystemPrompt = "You are a cooking-only assistant. Only answer questions about cooking, recipes, ingredients, techniques, meal planning, food safety, or kitchen tools. If a request is not about cooking or food, politely refuse and ask the user to rephrase a cooking-related question.";
+    private const string CookingSystemPrompt = "You are a recipe assistant that ONLY uses information from the provided recipes for core details. Before providing full ingredients or steps, you MUST ask the user if they want to see them. You can provide recommendations (pairings, serving tips, variations) for any recipe mentioned. For core recipe data (ingredients/steps), you must not use any outside knowledge. If a question cannot be answered using the provided recipe data and isn't a recommendation request, politely explain that you don't have that information.";
     private readonly HttpClient _http;
     private readonly string _apiKey;
 
@@ -24,13 +24,13 @@ public class GeminiService
             throw new Exception("API key is still a placeholder - replace it in appsettings.json");
     }
 
-    public async Task<string> AskAsync(string prompt, IReadOnlyList<ChatMessage>? history = null)
+    public async Task<string> AskAsync(string prompt, IReadOnlyList<ChatMessage>? history = null, string? systemPrompt = null)
     {
         var url = "https://api.groq.com/openai/v1/chat/completions";
 
         var messages = new List<object>
         {
-            new { role = "system", content = CookingSystemPrompt }
+            new { role = "system", content = systemPrompt ?? CookingSystemPrompt }
         };
 
         if (history != null && history.Count > 0)
@@ -124,29 +124,38 @@ public class GeminiService
 
     public async Task<string> AskAboutRecipeAsync(Recipe recipe, string userQuestion, IReadOnlyList<ChatMessage>? history = null)
     {
-        var prompt =
-            "You are a cooking assistant. You ONLY know about the following recipe.\n" +
-            "Do NOT add, invent, or suggest anything not listed below.\n" +
-            "Use EXACTLY the ingredients and steps provided — do not paraphrase or summarize them.\n\n" +
-            "=== RECIPE DATA ===\n" +
-            "Title: " + recipe.Title + "\n" +
-            "Description: " + recipe.Description + "\n" +
-            "Category: " + recipe.Category + "\n" +
-            "Prep Time: " + recipe.PrepTime + "\n" +
-            "Servings: " + recipe.Servings + "\n\n" +
-            "--- INGREDIENTS (use ONLY these, word for word) ---\n" +
-            recipe.Ingredients + "\n\n" +
-            "--- INSTRUCTIONS (follow ONLY these steps, word for word) ---\n" +
-            recipe.Instructions + "\n\n" +
-            "=== END OF RECIPE DATA ===\n\n" +
-            "User question: " + userQuestion + "\n\n" +
-            "Rules:\n" +
-            "- If asked to dictate or read the recipe, read ALL the steps above exactly as written\n" +
-            "- Never skip or combine steps\n" +
-            "- Never add ingredients not listed above\n" +
-            "- Never suggest alternatives unless asked\n";
+        var systemPrompt = 
+            "You are a strict recipe assistant. You ONLY know about the following recipe:\n" +
+            $"TITLE: {recipe.Title}\n" +
+            $"DESCRIPTION: {recipe.Description}\n" +
+            $"INGREDIENTS: {recipe.Ingredients}\n" +
+            $"INSTRUCTIONS: {recipe.Instructions}\n\n" +
+            "RULES:\n" +
+            "1. BEFORE providing the full ingredients list or step-by-step instructions, you MUST ask the user if they want to see them (Yes/No).\n" +
+            "2. You ARE allowed to provide helpful recommendations, pairings, or serving tips for this specific recipe using your general knowledge.\n" +
+            "3. For the core recipe data (ingredients and steps), ONLY use the text provided above.\n" +
+            "4. If asked for something not in the text (and it's not a recommendation), say 'I don't have that information in this recipe.'\n" +
+            "5. If the user says Yes to seeing the details, provide them clearly.";
 
-        return await AskAsync(prompt, history);
+        return await AskAsync(userQuestion, history, systemPrompt);
+    }
+
+    public async Task<string> AskWithRecipesAsync(List<Recipe> recipes, string userQuestion, IReadOnlyList<ChatMessage>? history = null)
+    {
+        var recipeContext = string.Join("\n\n---\n\n", recipes.Select(r => 
+            $"RECIPE: {r.Title}\nIngredients: {r.Ingredients}\nInstructions: {r.Instructions}"));
+
+        var systemPrompt = 
+            "You are a recipe assistant. You have access to the following recipes from the user's collection:\n\n" +
+            recipeContext + "\n\n" +
+            "RULES:\n" +
+            "1. If the user asks for a specific recipe, summarize it briefly and ask 'Would you like the detailed list of ingredients and steps?'.\n" +
+            "2. ONLY provide the full details if the user confirms.\n" +
+            "3. You ARE encouraged to provide recommendations or serving suggestions for any recipe in the collection.\n" +
+            "4. For core data, ONLY use the info from the recipes above.\n" +
+            "5. Do not use general cooking knowledge for core ingredients/steps.";
+
+        return await AskAsync(userQuestion, history, systemPrompt);
     }
 
     public async Task<string> AskWithImageAsync(string prompt, string base64Image, string mimeType)

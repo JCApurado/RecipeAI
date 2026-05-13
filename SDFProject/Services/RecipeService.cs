@@ -50,6 +50,18 @@ public class Recipe : BaseModel
     [Column("image_url")]
     public string? ImageUrl { get; set; }
 
+    [Column("is_public")]
+    public bool IsPublic { get; set; } = false;
+
+    [Column("likes_count")]
+    public int LikesCount { get; set; } = 0;
+
+    [Column("dislikes_count")]
+    public int DislikesCount { get; set; } = 0;
+
+    [Column("picks_count")]
+    public int PicksCount { get; set; } = 0;
+
     [Column("created_at")]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
@@ -63,6 +75,25 @@ public class Recipe : BaseModel
     Ingredients.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
 }
 
+[Table("recipe_likes")]
+public class RecipeLike : BaseModel
+{
+    [PrimaryKey("id")]
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+
+    [Column("recipe_id")]
+    public string RecipeId { get; set; } = string.Empty;
+
+    [Column("user_id")]
+    public string UserId { get; set; } = string.Empty;
+
+    [Column("is_like")]
+    public bool IsLike { get; set; } = true;
+
+    [Column("created_at")]
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
 public class RecipeService
 {
     private readonly SupabaseClientService _supabase;
@@ -74,13 +105,20 @@ public class RecipeService
         _userSession = userSession;
     }
 
-    public async Task<List<Recipe>> GetAllAsync(string? search = null, string? category = null)
+    public async Task<List<Recipe>> GetAllAsync(string? search = null, string? category = null, bool onlyPublic = false)
     {
-        if (!_userSession.IsLoggedIn) return new();
+        if (!_userSession.IsLoggedIn && !onlyPublic) return new();
 
-        var query = _supabase.Client
-            .From<Recipe>()
-            .Filter("user_id", Supabase.Postgrest.Constants.Operator.Equals, _userSession.UserId!);
+        Supabase.Postgrest.Interfaces.IPostgrestTable<Recipe> query = _supabase.Client.From<Recipe>();
+
+        if (onlyPublic)
+        {
+            query = query.Filter("is_public", Supabase.Postgrest.Constants.Operator.Equals, "true");
+        }
+        else
+        {
+            query = query.Filter("user_id", Supabase.Postgrest.Constants.Operator.Equals, _userSession.UserId!);
+        }
 
         var response = await query.Get();
         var results = response.Models;
@@ -96,6 +134,81 @@ public class RecipeService
             results = results.Where(r => r.Category == category).ToList();
 
         return results.OrderByDescending(r => r.UpdatedAt).ToList();
+    }
+
+    public async Task<List<Recipe>> GetCommunityRecipesAsync(string? search = null, string? category = null)
+    {
+        return await GetAllAsync(search, category, onlyPublic: true);
+    }
+
+    public async Task TogglePublicAsync(Recipe recipe)
+    {
+        recipe.IsPublic = !recipe.IsPublic;
+        await UpdateAsync(recipe);
+    }
+
+    public async Task LikeRecipeAsync(string recipeId, bool isLike)
+    {
+        if (!_userSession.IsLoggedIn) return;
+
+        // Check if already liked/disliked
+        var existing = await _supabase.Client.From<RecipeLike>()
+            .Filter("recipe_id", Supabase.Postgrest.Constants.Operator.Equals, recipeId)
+            .Filter("user_id", Supabase.Postgrest.Constants.Operator.Equals, _userSession.UserId!)
+            .Get();
+
+        if (existing.Models.Any())
+        {
+            var oldLike = existing.Models.First();
+            if (oldLike.IsLike == isLike)
+            {
+                // Remove like/dislike
+                await _supabase.Client.From<RecipeLike>().Delete(oldLike);
+            }
+            else
+            {
+                // Toggle from like to dislike or vice versa
+                oldLike.IsLike = isLike;
+                await _supabase.Client.From<RecipeLike>().Update(oldLike);
+            }
+        }
+        else
+        {
+            // New like/dislike
+            var newLike = new RecipeLike { RecipeId = recipeId, UserId = _userSession.UserId!, IsLike = isLike };
+            await _supabase.Client.From<RecipeLike>().Insert(newLike);
+        }
+    }
+
+    public async Task IncrementPickCountAsync(string recipeId)
+    {
+        var resp = await _supabase.Client.From<Recipe>()
+            .Filter("id", Supabase.Postgrest.Constants.Operator.Equals, recipeId)
+            .Get();
+        var recipe = resp.Models.FirstOrDefault();
+        if (recipe != null)
+        {
+            recipe.PicksCount++;
+            await _supabase.Client.From<Recipe>().Update(recipe);
+        }
+    }
+
+    public async Task<List<Recipe>> GetMostPickedByUserAsync(int count = 4)
+    {
+        var all = await GetAllAsync();
+        return all.OrderByDescending(r => r.PicksCount).Take(count).ToList();
+    }
+
+    public async Task<List<Recipe>> GetMostLikedCommunityAsync(int count = 4)
+    {
+        var community = await GetCommunityRecipesAsync();
+        return community.OrderByDescending(r => r.LikesCount).Take(count).ToList();
+    }
+
+    public async Task<List<Recipe>> GetUserMostLikedByCommunityAsync(int count = 4)
+    {
+        var all = await GetAllAsync();
+        return all.Where(r => r.IsPublic).OrderByDescending(r => r.LikesCount).Take(count).ToList();
     }
 
     public async Task<Recipe?> GetByIdAsync(string id)

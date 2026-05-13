@@ -1,4 +1,4 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 @inject UserSession UserSession
 @inject NavigationManager Nav
 @inject IJSRuntime JS
@@ -230,10 +230,10 @@ else
 
     private void CancelLogout() => _showLogoutConfirm = false;
 
-    private void ConfirmLogout()
+    private async Task ConfirmLogout()
     {
         _showLogoutConfirm = false;
-        UserSession.Logout();
+        await UserSession.LogoutAsync();
         Nav.NavigateTo("/login");
     }
 
