@@ -33,6 +33,9 @@ public class UserSession
     // Stores the user's JWT access token for authenticated Supabase requests
     private string? _accessToken;
 
+    private const string InfoPrefix = "__INFO__:";
+    private static string Info(string message) => InfoPrefix + message;
+
     public string FullName { get; private set; } = string.Empty;
     public string Email { get; private set; } = string.Empty;
     public string? UserId { get; private set; }
@@ -646,7 +649,9 @@ public class UserSession
             bool hasChanges = false;
             var metadata = new Dictionary<string, object>();
 
-            if (!string.IsNullOrEmpty(newEmail) && newEmail != Email)
+            var requestedEmailChange = !string.IsNullOrEmpty(newEmail) && newEmail != Email;
+
+            if (requestedEmailChange)
             {
                 attrs.Email = newEmail;
                 hasChanges = true;
@@ -691,15 +696,21 @@ public class UserSession
             attrs.Data = metadata;
             Console.WriteLine($"[UserSession] Updating profile for {UserId}. Metadata keys: {string.Join(", ", metadata.Keys)}");
 
-            var response = await _supabase.Client.Auth.Update(attrs);
-            if (response != null)
+            // Supabase commonly requires email changes to be confirmed via email.
+            // The update call can succeed but the email won't change until the user verifies.
+            var updatedUser = await _supabase.Client.Auth.Update(attrs);
+            if (updatedUser != null)
             {
                 Console.WriteLine("[UserSession] Profile updated successfully in Supabase.");
-                if (newName != null) FullName = newName;
-                if (newEmail != null) Email = newEmail;
+
+                // Refresh local session details from Supabase.
+                LoadFromUser(updatedUser);
+
+                // Apply local preference values immediately.
                 if (newVoice != null) PreferredVoice = newVoice;
                 if (newTheme != null) Theme = newTheme;
                 if (newLanguage != null) Language = newLanguage;
+                if (newName != null) FullName = newName;
                 
                 // Also update the custom table for easier visibility/management
                 try
@@ -721,6 +732,16 @@ public class UserSession
                 }
 
                 OnChange?.Invoke();
+
+                if (requestedEmailChange)
+                {
+                    // If email didn't update immediately, it's almost always awaiting verification.
+                    if (!string.Equals(Email, newEmail, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return Info($"Email change requested. Please check {newEmail} for a verification link to complete the update.");
+                    }
+                }
+
                 return null;
             }
             return "Update failed.";

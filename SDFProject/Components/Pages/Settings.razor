@@ -245,6 +245,13 @@
         if (error == null)
         {
             ShowMessage("Profile updated successfully.");
+            return;
+        }
+
+        const string infoPrefix = "__INFO__:";
+        if (error.StartsWith(infoPrefix, StringComparison.Ordinal))
+        {
+            ShowMessage(error.Substring(infoPrefix.Length).Trim(), false);
         }
         else
         {
