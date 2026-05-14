@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: recipe-assistant
+    env: docker
+    plan: free
+    autoDeploy: true
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: Gemini__ApiKey
+        sync: false
+      - key: Unsplash__AccessKey
+        sync: false
+      - key: Supabase__Url
+        sync: false
+      - key: Supabase__AnonKey
+        sync: false

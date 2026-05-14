@@ -1,7 +1,18 @@
 using SDFProject;
 using SDFProject.Services;
+using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Render (and most PaaS) run behind a reverse proxy that terminates TLS.
+// Forwarded headers ensure ASP.NET Core knows the original scheme (https) and client IP.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    // Trust the proxy headers from any source (Render's proxy IPs are not fixed).
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 
 // Enable detailed Blazor errors for debugging
 builder.Services.AddRazorComponents()
@@ -26,6 +37,8 @@ builder.Services.AddServerSideBlazor(opt =>
 });
 
 var app = builder.Build();
+
+app.UseForwardedHeaders();
 
 if (!app.Environment.IsDevelopment())
 {
