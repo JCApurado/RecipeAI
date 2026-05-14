@@ -81,6 +81,15 @@
                 }
                 <div class="message__bubble">
                     <p style="white-space:pre-wrap">@msg.Text</p>
+                    @if (!msg.IsUser && msg.ImageUrls != null && msg.ImageUrls.Count > 0)
+                    {
+                        <div class="message__images">
+                            @foreach (var url in msg.ImageUrls)
+                            {
+                                <img src="@url" alt="Recipe image" />
+                            }
+                        </div>
+                    }
                     <div style="display:flex;align-items:center;justify-content:space-between;margin-top:4px">
                         <span class="message__time">@msg.Time</span>
                         @if (!msg.IsUser)
@@ -235,7 +244,7 @@
         _isTyping = true;
         StateHasChanged();
 
-        string reply;
+        AIResponse reply;
 
         try
         {
@@ -263,7 +272,7 @@
                     }
                     else
                     {
-                        reply = "I'm sorry, I couldn't find any recipes in your collection to dictate.";
+                        reply = new AIResponse { Text = "I'm sorry, I couldn't find any recipes in your collection to dictate." };
                     }
                 }
                 else
@@ -274,18 +283,18 @@
         }
         catch (Exception ex)
         {
-            reply = $"Sorry, there was an error: {ex.Message}";
+            reply = new AIResponse { Text = $"Sorry, there was an error: {ex.Message}" };
         }
 
         _isTyping = false;
-        var assistantMessage = new ChatMessage(reply, false, DateTime.Now.ToString("h:mm tt"));
+        var assistantMessage = new ChatMessage(reply.Text, false, DateTime.Now.ToString("h:mm tt"), ImageUrls: reply.ImageUrls);
         _messages.Add(assistantMessage);
         await UserSession.AddChatMessageAsync(assistantMessage);
         StateHasChanged();
 
         try
         {
-            await JS.InvokeVoidAsync("speakText", reply, UserSession.PreferredVoice);
+            await JS.InvokeVoidAsync("speakText", reply.Text, UserSession.PreferredVoice);
         }
         catch (JSDisconnectedException) { }
         catch (TaskCanceledException) { }

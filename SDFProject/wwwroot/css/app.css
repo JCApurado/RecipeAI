@@ -1035,6 +1035,34 @@ textarea.form-control {
     max-width: 85%;
 }
 
+.message__images {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+}
+
+.message__images img {
+    width: 200px;
+    height: 200px;
+    object-fit: cover;
+    border-radius: 8px;
+}
+
+.message__images {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+}
+
+.message__images img {
+    width: 200px;
+    height: 200px;
+    object-fit: cover;
+    border-radius: 8px;
+}
+
 .message--ai .message__bubble {
     background: var(--white);
     border: 1px solid var(--border);

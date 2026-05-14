@@ -16,6 +16,7 @@ builder.Services.AddScoped<UserSession>();
 builder.Services.AddScoped<RecipeService>();
 builder.Services.AddScoped<DocxService>();
 builder.Services.AddHttpClient<GeminiService>();
+builder.Services.AddHttpClient<UnsplashService>();
 builder.Services.AddServerSideBlazor(opt =>
 {
     opt.DetailedErrors = builder.Environment.IsDevelopment();

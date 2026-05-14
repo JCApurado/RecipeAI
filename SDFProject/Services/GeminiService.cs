@@ -5,6 +5,7 @@ using SDFProject.Models;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace SDFProject.Services;
 
@@ -12,11 +13,13 @@ public class GeminiService
 {
     private const string CookingSystemPrompt = "You are a recipe assistant that ONLY uses information from the provided recipes for core details. Before providing full ingredients or steps, you MUST ask the user if they want to see them. You can provide recommendations (pairings, serving tips, variations) for any recipe mentioned. For core recipe data (ingredients/steps), you must not use any outside knowledge. If a question cannot be answered using the provided recipe data and isn't a recommendation request, politely explain that you don't have that information.";
     private readonly HttpClient _http;
+    private readonly UnsplashService _unsplash;
     private readonly string _apiKey;
 
-    public GeminiService(IConfiguration config, HttpClient http)
+    public GeminiService(IConfiguration config, HttpClient http, UnsplashService unsplash)
     {
         _http = http;
+        _unsplash = unsplash;
         _apiKey = config["Gemini:ApiKey"]
             ?? throw new Exception("API key not configured - check appsettings.json");
 
@@ -122,7 +125,7 @@ public class GeminiService
         return await AskAsync(prompt, history);
     }*/
 
-    public async Task<string> AskAboutRecipeAsync(Recipe recipe, string userQuestion, IReadOnlyList<ChatMessage>? history = null)
+    public async Task<AIResponse> AskAboutRecipeAsync(Recipe recipe, string userQuestion, IReadOnlyList<ChatMessage>? history = null)
     {
         var systemPrompt = 
             "You are a strict recipe assistant. You ONLY know about the following recipe:\n" +
@@ -137,10 +140,25 @@ public class GeminiService
             "4. If asked for something not in the text (and it's not a recommendation), say 'I don't have that information in this recipe.'\n" +
             "5. If the user says Yes to seeing the details, provide them clearly.";
 
-        return await AskAsync(userQuestion, history, systemPrompt);
+        var text = await AskAsync(userQuestion, history, systemPrompt);
+        var imageUrls = new List<string>();
+        if (ShouldIncludeImages(text))
+        {
+            var query = BuildImageQuery(recipe);
+            if (!string.IsNullOrWhiteSpace(query))
+            {
+                imageUrls = await _unsplash.SearchImagesAsync(query, 3);
+            }
+        }
+
+        return new AIResponse
+        {
+            Text = text,
+            ImageUrls = imageUrls
+        };
     }
 
-    public async Task<string> AskWithRecipesAsync(List<Recipe> recipes, string userQuestion, IReadOnlyList<ChatMessage>? history = null)
+    public async Task<AIResponse> AskWithRecipesAsync(List<Recipe> recipes, string userQuestion, IReadOnlyList<ChatMessage>? history = null)
     {
         var recipeContext = string.Join("\n\n---\n\n", recipes.Select(r => 
             $"RECIPE: {r.Title}\nIngredients: {r.Ingredients}\nInstructions: {r.Instructions}"));
@@ -155,7 +173,22 @@ public class GeminiService
             "4. For core data, ONLY use the info from the recipes above.\n" +
             "5. Do not use general cooking knowledge for core ingredients/steps.";
 
-        return await AskAsync(userQuestion, history, systemPrompt);
+        var text = await AskAsync(userQuestion, history, systemPrompt);
+        var imageUrls = new List<string>();
+        if (ShouldIncludeImages(text))
+        {
+            var query = await BuildImageQueryFromModelAsync(userQuestion, text);
+            if (!string.IsNullOrWhiteSpace(query))
+            {
+                imageUrls = await _unsplash.SearchImagesAsync(query, 3);
+            }
+        }
+
+        return new AIResponse
+        {
+            Text = text,
+            ImageUrls = imageUrls
+        };
     }
 
     public async Task<string> AskWithImageAsync(string prompt, string base64Image, string mimeType)
@@ -233,4 +266,160 @@ public class GeminiService
           "Instructions": "string (step by step)"
         }
         """;
+
+    private static string BuildImageQuery(Recipe recipe)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(recipe.Title))
+        {
+            parts.Add(recipe.Title);
+        }
+
+        parts.AddRange(GetIngredientKeywords(recipe.Ingredients, 2));
+        return string.Join(' ', parts);
+    }
+
+    private static IEnumerable<string> GetIngredientKeywords(string ingredients, int count)
+    {
+        if (string.IsNullOrWhiteSpace(ingredients))
+        {
+            yield break;
+        }
+
+        var separators = new[] { '\n', ',', ';' };
+        var unitsPattern = new Regex(@"\b(cups?|tbsp|tsp|tablespoons?|teaspoons?|ounces?|oz|grams?|g|kg|ml|l|pounds?|lbs?|pinch|cloves?|slices?)\b", RegexOptions.IgnoreCase);
+        var numberPattern = new Regex(@"^\d+[\d\s\/\.-]*", RegexOptions.None);
+        var added = 0;
+
+        foreach (var part in ingredients.Split(separators, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var trimmed = part.Trim();
+            if (string.IsNullOrWhiteSpace(trimmed))
+            {
+                continue;
+            }
+
+            trimmed = numberPattern.Replace(trimmed, string.Empty).Trim();
+            trimmed = unitsPattern.Replace(trimmed, string.Empty).Trim();
+
+            if (string.IsNullOrWhiteSpace(trimmed))
+            {
+                continue;
+            }
+
+            var words = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length > 3)
+            {
+                trimmed = string.Join(' ', words.Take(3));
+            }
+
+            yield return trimmed;
+            added++;
+
+            if (added >= count)
+            {
+                yield break;
+            }
+        }
+    }
+
+    private static string BuildImageQueryFromText(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        var stopWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "a", "an", "the", "and", "or", "for", "to", "of", "with", "in", "on", "at",
+            "how", "make", "recipe", "please", "can", "could", "should", "want", "i", "me",
+            "my", "is", "are", "it", "that", "this", "these", "those", "you", "we", "our"
+        };
+
+        var words = Regex.Matches(text, @"[A-Za-z]+")
+            .Select(m => m.Value)
+            .Where(word => !stopWords.Contains(word))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(4)
+            .ToList();
+
+        return words.Count == 0 ? string.Empty : string.Join(' ', words);
+    }
+
+    private static bool ShouldIncludeImages(string assistantResponse)
+    {
+        if (string.IsNullOrWhiteSpace(assistantResponse))
+        {
+            return false;
+        }
+
+        if (Regex.IsMatch(assistantResponse, @"\bstep\b", RegexOptions.IgnoreCase))
+        {
+            return false;
+        }
+
+        if (Regex.IsMatch(assistantResponse, @"(^|\n)\s*(\d+\.|-\s*\d+\.)\s", RegexOptions.Multiline))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private async Task<string> BuildImageQueryFromModelAsync(string userQuestion, string assistantResponse)
+    {
+        var keywordPrompt = $"""
+            Extract 1-3 food or ingredient keywords only.
+            Return a comma-separated list with no extra text.
+            If there are no food or ingredient keywords, return an empty response.
+
+            User question: {userQuestion}
+            Assistant response: {assistantResponse}
+            """;
+
+        var keywords = await AskAsync(keywordPrompt, null, "You extract food or ingredient keywords only.");
+        return NormalizeKeywords(keywords);
+    }
+
+    private static string NormalizeKeywords(string keywords)
+    {
+        if (string.IsNullOrWhiteSpace(keywords))
+        {
+            return string.Empty;
+        }
+
+        var separators = new[] { ',', ';', '\n', '\r', '\t', '|' };
+        var parts = keywords.Split(separators, StringSplitOptions.RemoveEmptyEntries);
+        var cleaned = new List<string>();
+
+        foreach (var part in parts)
+        {
+            var trimmed = Regex.Replace(part, @"[^A-Za-z\s]", string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(trimmed))
+            {
+                continue;
+            }
+
+            if (string.Equals(trimmed, "none", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var words = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length > 3)
+            {
+                trimmed = string.Join(' ', words.Take(3));
+            }
+
+            cleaned.Add(trimmed);
+
+            if (cleaned.Count >= 3)
+            {
+                break;
+            }
+        }
+
+        return cleaned.Count == 0 ? string.Empty : string.Join(' ', cleaned);
+    }
 }

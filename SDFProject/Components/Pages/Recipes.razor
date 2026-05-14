@@ -350,7 +350,8 @@
         if (_viewingRecipe == null) return;
         _aiResponse = "Loading...";
         StateHasChanged();
-        _aiResponse = await GeminiService.AskAboutRecipeAsync(_viewingRecipe, $"Tell me about {_viewingRecipe.Title}");
+        var response = await GeminiService.AskAboutRecipeAsync(_viewingRecipe, $"Tell me about {_viewingRecipe.Title}");
+        _aiResponse = response.Text;
         StateHasChanged();
     }
 
