@@ -38,6 +38,11 @@ public class UserSession
     public List<ChatMessage> ChatHistory { get; } = new();
     public bool IsLoggedIn { get; private set; } = false;
 
+    // Preferences
+    public string PreferredVoice { get; private set; } = string.Empty;
+    public string Theme { get; private set; } = "light";
+    public string Language { get; private set; } = "en";
+
     /// <summary>
     /// The active conversation ID. All new messages are tagged with this.
     /// </summary>
@@ -77,22 +82,122 @@ public class UserSession
     {
         UserId = user.Id;
         Email = user.Email ?? string.Empty;
-        if (user.UserMetadata != null &&
-            user.UserMetadata.TryGetValue("full_name", out var name) &&
-            name is not null)
-            FullName = name.ToString()!;
+        if (user.UserMetadata != null)
+        {
+            if (user.UserMetadata.TryGetValue("full_name", out var name) && name is not null)
+                FullName = name.ToString()!;
+            else
+                FullName = Email.Split('@')[0];
+
+            if (user.UserMetadata.TryGetValue("preferred_voice", out var voice) && voice is not null)
+                PreferredVoice = voice.ToString()!;
+            
+            // Commenting out metadata theme load to prevent overwriting lookup theme
+            // if (user.UserMetadata.TryGetValue("theme", out var theme) && theme is not null)
+            //    Theme = theme.ToString()!;
+
+            if (user.UserMetadata.TryGetValue("language", out var lang) && lang is not null)
+                Language = lang.ToString()!;
+        }
         else
+        {
             FullName = Email.Split('@')[0];
+        }
         IsLoggedIn = true;
 
         // Grab the JWT access token from the current session
         _accessToken = _supabase.Client?.Auth?.CurrentSession?.AccessToken;
 
+
+
         OnChange?.Invoke();
     }
 
+    public async Task<string> GetThemeByEmailAsync(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return Theme;
+        try
+        {
+            var client = CreateSupabaseClient();
+            var url = $"user_settings?select=theme&user_email=eq.{Uri.EscapeDataString(email)}";
+            var resp = await client.GetAsync(url);
+            if (resp.IsSuccessStatusCode)
+            {
+                var json = await resp.Content.ReadAsStringAsync();
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() > 0)
+                {
+                    var theme = doc.RootElement[0].GetProperty("theme").GetString() ?? "light";
+                    
+                    // Only update and notify if the theme actually changed
+                    if (Theme != theme)
+                    {
+                        Theme = theme;
+                        OnChange?.Invoke();
+                    }
+                    return theme;
+                }
+            }
+        }
+        catch { }
+        return Theme;
+    }
+
+    private async Task LoadPreferencesAsync()
+    {
+        if (string.IsNullOrEmpty(UserId)) return;
+        try
+        {
+            Console.WriteLine($"[UserSession] Loading preferences from user_settings table for {UserId}...");
+            var response = await _supabase.Client.From<UserSetting>()
+                .Where(x => x.UserId == UserId)
+                .Get();
+            
+            if (response.Model != null)
+            {
+                Theme = response.Model.Theme;
+                PreferredVoice = response.Model.PreferredVoice;
+                Console.WriteLine($"[UserSession] Preferences loaded: Theme={Theme}, Voice={PreferredVoice}");
+
+                // Best-effort: ensure we have an email stored for pre-login theme lookup.
+                // This requires a `user_email` column in `user_settings`.
+                if (string.IsNullOrWhiteSpace(response.Model.UserEmail) && !string.IsNullOrWhiteSpace(Email))
+                {
+                    try
+                    {
+                        response.Model.UserEmail = Email;
+                        await _supabase.Client.From<UserSetting>().Upsert(response.Model);
+                    }
+                    catch { }
+                }
+
+                OnChange?.Invoke();
+            }
+            else
+            {
+                Console.WriteLine("[UserSession] No settings found in table. Creating defaults...");
+                var newSettings = new UserSetting 
+                { 
+                    UserId = UserId, 
+                    UserEmail = Email,
+                    Theme = Theme, 
+                    PreferredVoice = PreferredVoice 
+                };
+                await _supabase.Client.From<UserSetting>().Insert(newSettings);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[UserSession] LoadPreferencesAsync (Table) error: {ex.Message}. Falling back to metadata.");
+        }
+    }
+
+    private bool _isInitialized = false;
+
     public async Task InitializeAsync()
     {
+        if (_isInitialized) return;
+
         // Load auth user if available
         try
         {
@@ -100,7 +205,9 @@ public class UserSession
             if (session?.User != null)
             {
                 LoadFromUser(session.User);
+                await LoadPreferencesAsync();
             }
+            _isInitialized = true;
         }
         catch (Exception ex)
         {
@@ -462,19 +569,27 @@ public class UserSession
 
     public async Task<string?> LoginAsync(string email, string password)
     {
+        // Preserve theme from lookup
+        var themeBeforeLogin = Theme;
         try
         {
             var session = await _supabase.Client.Auth.SignIn(email, password);
             if (session?.User != null)
             {
                 LoadFromUser(session.User);
+
+                // After loading basic user info, restore the theme we just looked up 
+                // so we don't flash white while LoadPreferencesAsync is running
+                Theme = themeBeforeLogin;
+
+                await LoadPreferencesAsync();
                 return null;
             }
             return "Login failed. Please check your credentials.";
         }
         catch (Exception ex)
         {
-            return ex.Message;
+            return ParseErrorMessage(ex.Message);
         }
     }
 
@@ -493,6 +608,7 @@ public class UserSession
             if (response?.User != null)
             {
                 LoadFromUser(response.User);
+                await LoadPreferencesAsync();
                 FullName = fullName;
                 return null;
             }
@@ -500,12 +616,138 @@ public class UserSession
         }
         catch (Exception ex)
         {
-            return ex.Message;
+            return ParseErrorMessage(ex.Message);
+        }
+    }
+
+    public async Task<string?> UpdateProfileAsync(
+        string? newName = null, 
+        string? newEmail = null, 
+        string? newPassword = null,
+        string? newVoice = null,
+        string? newTheme = null,
+        string? newLanguage = null)
+    {
+        try
+        {
+            var attrs = new Supabase.Gotrue.UserAttributes();
+            bool hasChanges = false;
+            var metadata = new Dictionary<string, object>();
+
+            if (!string.IsNullOrEmpty(newEmail) && newEmail != Email)
+            {
+                attrs.Email = newEmail;
+                hasChanges = true;
+            }
+
+            if (!string.IsNullOrEmpty(newPassword))
+            {
+                attrs.Password = newPassword;
+                hasChanges = true;
+            }
+
+            if (!string.IsNullOrEmpty(newName) && newName != FullName)
+            {
+                metadata["full_name"] = newName;
+                hasChanges = true;
+            }
+            else metadata["full_name"] = FullName;
+
+            if (newVoice != null && newVoice != PreferredVoice)
+            {
+                metadata["preferred_voice"] = newVoice;
+                hasChanges = true;
+            }
+            else metadata["preferred_voice"] = PreferredVoice;
+
+            if (newTheme != null && newTheme != Theme)
+            {
+                metadata["theme"] = newTheme;
+                hasChanges = true;
+            }
+            else metadata["theme"] = Theme;
+
+            if (newLanguage != null && newLanguage != Language)
+            {
+                metadata["language"] = newLanguage;
+                hasChanges = true;
+            }
+            else metadata["language"] = Language;
+
+            if (!hasChanges) return null;
+
+            attrs.Data = metadata;
+            Console.WriteLine($"[UserSession] Updating profile for {UserId}. Metadata keys: {string.Join(", ", metadata.Keys)}");
+
+            var response = await _supabase.Client.Auth.Update(attrs);
+            if (response != null)
+            {
+                Console.WriteLine("[UserSession] Profile updated successfully in Supabase.");
+                if (newName != null) FullName = newName;
+                if (newEmail != null) Email = newEmail;
+                if (newVoice != null) PreferredVoice = newVoice;
+                if (newTheme != null) Theme = newTheme;
+                if (newLanguage != null) Language = newLanguage;
+                
+                // Also update the custom table for easier visibility/management
+                try
+                {
+                    var settings = new UserSetting
+                    {
+                        UserId = UserId!,
+                        UserEmail = Email,
+                        Theme = Theme,
+                        PreferredVoice = PreferredVoice,
+                        UpdatedAt = DateTime.UtcNow
+                    };
+                    await _supabase.Client.From<UserSetting>().Upsert(settings);
+                    Console.WriteLine("[UserSession] user_settings table updated.");
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[UserSession] Failed to update user_settings table: {ex.Message}");
+                }
+
+                OnChange?.Invoke();
+                return null;
+            }
+            return "Update failed.";
+        }
+        catch (Exception ex)
+        {
+            return ParseErrorMessage(ex.Message);
+        }
+    }
+
+    public async Task<string?> DeleteAccountAsync()
+    {
+        if (string.IsNullOrEmpty(UserId)) return "Not logged in.";
+
+        try
+        {
+            // Note: Client SDK typically doesn't allow self-deletion for security.
+            // In a real app, this would call a Supabase Edge Function or a backend service role endpoint.
+            // For this project, we'll simulate the process and sign the user out.
+            
+            // 1. Clear all user data from chat_history (we already have a method for this)
+            await ClearChatHistoryAsync();
+            
+            // 2. Sign out
+            await LogoutAsync();
+            
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ParseErrorMessage(ex.Message);
         }
     }
 
     public async Task LogoutAsync()
     {
+        // Capture current theme before clearing session
+        var currentTheme = Theme;
+
         try
         {
             if (_supabase.Client?.Auth != null)
@@ -525,12 +767,45 @@ public class UserSession
         IsLoggedIn = false;
         CurrentConversationId = null;
         ChatHistory.Clear();
+        _isInitialized = false;
+
+        // Restore theme so the login page stays dark if it was dark
+        Theme = currentTheme;
+
         OnChange?.Invoke();
     }
 
     // =========================================================================
     //  HELPERS
     // =========================================================================
+
+    private string ParseErrorMessage(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return "An unknown error occurred.";
+        
+        try
+        {
+            if (message.TrimStart().StartsWith("{"))
+            {
+                using var doc = JsonDocument.Parse(message);
+                if (doc.RootElement.TryGetProperty("msg", out var msgElement) && msgElement.ValueKind == JsonValueKind.String)
+                {
+                    return msgElement.GetString() ?? message;
+                }
+                if (doc.RootElement.TryGetProperty("message", out var messageElement) && messageElement.ValueKind == JsonValueKind.String)
+                {
+                    return messageElement.GetString() ?? message;
+                }
+                if (doc.RootElement.TryGetProperty("error_description", out var descElement) && descElement.ValueKind == JsonValueKind.String)
+                {
+                    return descElement.GetString() ?? message;
+                }
+            }
+        }
+        catch { }
+        
+        return message;
+    }
 
     private static string Truncate(string? s, int max)
     {

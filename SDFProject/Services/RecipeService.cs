@@ -250,6 +250,33 @@ public class RecipeService
         await UpdateAsync(recipe);
     }
 
+    public async Task DeleteAllUserDataAsync()
+    {
+        if (!_userSession.IsLoggedIn) return;
+
+        var userId = _userSession.UserId!;
+
+        try
+        {
+            // 1. Delete all likes by this user
+            await _supabase.Client.From<RecipeLike>()
+                .Filter("user_id", Supabase.Postgrest.Constants.Operator.Equals, userId)
+                .Delete();
+
+            // 2. Delete all recipes by this user
+            await _supabase.Client.From<Recipe>()
+                .Filter("user_id", Supabase.Postgrest.Constants.Operator.Equals, userId)
+                .Delete();
+            
+            // 3. Clear Storage files if necessary (optional but good)
+            // bucket.Remove(new List<string> { userId }); // Requires admin or specific policy
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[RecipeService] DeleteAllUserDataAsync error: {ex.Message}");
+        }
+    }
+
     public async Task<int> GetCountAsync()
     {
         var all = await GetAllAsync();

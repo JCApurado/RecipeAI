@@ -3,6 +3,7 @@
 @layout Layout.EmptyLayout
 @inject UserSession UserSession
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <PageTitle>Register - Recipe Assistant</PageTitle>
 
@@ -41,7 +42,9 @@
             <div class="form-group">
                 <label class="form-label">Email address</label>
                 <input type="email" class="form-control" placeholder="you@example.com"
-                       @bind="_email" @bind:event="oninput" @onkeydown="OnKeyDown" />
+                       id="register-email"
+                       @bind="_email" @bind:event="oninput" 
+                       @onblur="OnEmailBlur" @onkeydown="OnKeyDown" />
             </div>
             <div class="form-group">
                 <label class="form-label">Password</label>
@@ -120,17 +123,19 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        background: linear-gradient(135deg, #fff5f0 0%, #ffffff 50%, #fff8f5 100%);
+        background: var(--bg);
+        transition: background-color 0.3s ease;
         padding: 1.5rem;
     }
 
     .auth-card {
-        background: white;
+        background: var(--white);
+        border: 1px solid var(--border);
         border-radius: 1.25rem;
         padding: 2.5rem;
         width: 100%;
         max-width: 420px;
-        box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+        box-shadow: var(--shadow);
     }
 
     .auth-logo {
@@ -143,7 +148,7 @@
     .auth-logo__icon {
         width: 44px;
         height: 44px;
-        background: #EA580C;
+        background: var(--orange);
         border-radius: 0.75rem;
         display: flex;
         align-items: center;
@@ -155,26 +160,26 @@
     .auth-logo__text {
         font-size: 1.2rem;
         font-weight: 700;
-        color: #EA580C;
+        color: var(--orange);
     }
 
     .auth-title {
         font-size: 1.6rem;
         font-weight: 700;
-        color: #111827;
+        color: var(--text);
         margin: 0 0 0.3rem;
     }
 
     .auth-subtitle {
-        color: #6B7280;
+        color: var(--text-muted);
         margin: 0 0 1.75rem;
         font-size: 0.95rem;
     }
 
     .auth-alert {
-        background: #FEF2F2;
-        border: 1px solid #FECACA;
-        color: #DC2626;
+        background: rgba(239, 68, 68, 0.1);
+        border: 1px solid rgba(239, 68, 68, 0.2);
+        color: #EF4444;
         border-radius: 0.5rem;
         padding: 0.75rem 1rem;
         font-size: 0.875rem;
@@ -200,24 +205,25 @@
     .form-label {
         font-size: 0.875rem;
         font-weight: 600;
-        color: #374151;
+        color: var(--text);
     }
 
     .form-control {
         width: 100%;
         padding: 0.65rem 0.9rem;
-        border: 1.5px solid #E5E7EB;
+        border: 1.5px solid var(--border);
         border-radius: 0.6rem;
         font-size: 0.95rem;
-        color: #111827;
+        color: var(--text);
+        background: var(--white);
         outline: none;
         transition: border-color 0.15s;
         box-sizing: border-box;
     }
 
         .form-control:focus {
-            border-color: #EA580C;
-            box-shadow: 0 0 0 3px rgba(234,88,12,0.1);
+            border-color: var(--orange);
+            box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.1);
         }
 
     .input-with-toggle {
@@ -236,7 +242,7 @@
         background: none;
         border: none;
         cursor: pointer;
-        color: #6B7280;
+        color: var(--text-muted);
         padding: 0.2rem;
         display: flex;
         align-items: center;
@@ -244,11 +250,11 @@
     }
 
         .input-toggle-btn:hover {
-            color: #EA580C;
+            color: var(--orange);
         }
 
     .btn--primary {
-        background: #EA580C;
+        background: var(--orange);
         color: white;
         border: none;
         border-radius: 0.65rem;
@@ -260,7 +266,7 @@
     }
 
         .btn--primary:hover:not(:disabled) {
-            background: #C2410C;
+            background: var(--orange-dark);
         }
 
         .btn--primary:disabled {
@@ -295,12 +301,12 @@
     .auth-switch {
         text-align: center;
         font-size: 0.9rem;
-        color: #6B7280;
+        color: var(--text-muted);
         margin: 0;
     }
 
         .auth-switch a {
-            color: #EA580C;
+            color: var(--orange);
             font-weight: 600;
             text-decoration: none;
         }
@@ -319,11 +325,51 @@
     private bool _isLoading = false;
     private bool _showPassword = false;
     private bool _showConfirm = false;
+    private bool _didAutoThemeAttempt = false;
 
     protected override void OnInitialized()
     {
         if (UserSession.IsLoggedIn)
             Nav.NavigateTo("/", forceLoad: false);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_didAutoThemeAttempt) return;
+
+        try
+        {
+            var emailFromDom = await JS.InvokeAsync<string>("getElementValue", "#register-email");
+            if (!string.IsNullOrWhiteSpace(emailFromDom) && emailFromDom.Contains("@"))
+            {
+                if (string.IsNullOrWhiteSpace(_email))
+                {
+                    _email = emailFromDom;
+                    StateHasChanged();
+                }
+
+                var theme = await UserSession.GetThemeByEmailAsync(emailFromDom);
+                if (!string.IsNullOrEmpty(theme))
+                {
+                    await JS.InvokeVoidAsync("setTheme", theme);
+                }
+            }
+
+            _didAutoThemeAttempt = true;
+        }
+        catch { }
+    }
+
+    private async Task OnEmailBlur()
+    {
+        if (!string.IsNullOrWhiteSpace(_email) && _email.Contains("@"))
+        {
+            var theme = await UserSession.GetThemeByEmailAsync(_email);
+            if (!string.IsNullOrEmpty(theme))
+            {
+                await JS.InvokeVoidAsync("setTheme", theme);
+            }
+        }
     }
 
     private async Task HandleRegister()

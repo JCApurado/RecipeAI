@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 
 <head>
@@ -11,6 +11,29 @@
 </head>
 
 <body>
+    <script>
+        // Apply cached theme immediately (cookie-based) to prevent light flash.
+        // This does NOT use localStorage.
+        (function () {
+            function getCookie(name) {
+                const prefix = name + '=';
+                const parts = document.cookie ? document.cookie.split('; ') : [];
+                for (let i = 0; i < parts.length; i++) {
+                    if (parts[i].startsWith(prefix)) return decodeURIComponent(parts[i].substring(prefix.length));
+                }
+                return '';
+            }
+
+            const theme = getCookie('pref-theme');
+            if (theme === 'dark') {
+                document.documentElement.classList.add('dark-theme');
+            } else if (theme === 'system') {
+                const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                if (dark) document.documentElement.classList.add('dark-theme');
+            }
+        })();
+    </script>
+
     <Routes />
 
     <script>
@@ -31,19 +54,54 @@
             });
         };
 
-        window.speakText = (text) => {
+        window.allVoices = [];
+        const updateVoices = () => {
+            window.allVoices = window.speechSynthesis.getVoices().map(v => ({
+                name: v.name,
+                lang: v.lang,
+                default: v.default
+            }));
+        };
+        if (window.speechSynthesis.onvoiceschanged !== undefined) {
+            window.speechSynthesis.onvoiceschanged = updateVoices;
+        }
+        updateVoices();
+
+        window.getVoices = () => {
+            if (window.allVoices.length === 0) updateVoices();
+            return window.allVoices;
+        };
+
+        window.speakText = (text, voiceName) => {
             window.speechSynthesis.cancel();
             const utterance = new SpeechSynthesisUtterance(text);
             utterance.rate = 0.95;
             utterance.pitch = 1;
             utterance.volume = 1;
+            
             const voices = window.speechSynthesis.getVoices();
-            const preferred = voices.find(v =>
-                v.name.includes('Google') ||
-                v.name.includes('Natural') ||
-                v.lang === 'en-US'
-            );
-            if (preferred) utterance.voice = preferred;
+            if (voiceName) {
+                let selected = voices.find(v => v.name === voiceName);
+                
+                // Robust fuzzy matching for hardcoded lists
+                if (!selected) {
+                    const lowerName = voiceName.toLowerCase();
+                    if (lowerName.includes('david')) selected = voices.find(v => v.name.toLowerCase().includes('david'));
+                    else if (lowerName.includes('zira')) selected = voices.find(v => v.name.toLowerCase().includes('zira'));
+                    else if (lowerName.includes('mark')) selected = voices.find(v => v.name.toLowerCase().includes('mark'));
+                    else if (lowerName.includes('aria')) selected = voices.find(v => v.name.toLowerCase().includes('aria'));
+                    else if (lowerName.includes('guy')) selected = voices.find(v => v.name.toLowerCase().includes('guy'));
+                }
+                
+                if (selected) utterance.voice = selected;
+            } else {
+                const preferred = voices.find(v =>
+                    v.name.includes('Google') ||
+                    v.name.includes('Natural') ||
+                    v.lang === 'en-US'
+                );
+                if (preferred) utterance.voice = preferred;
+            }
             window.speechSynthesis.speak(utterance);
         };
 
@@ -51,7 +109,62 @@
             window.speechSynthesis.cancel();
         };
 
+        window.setTheme = (theme) => {
+            // Persist to cookie so next startup paints correctly.
+            // Keep the cookie long-lived (1 year).
+            try {
+                document.cookie = `pref-theme=${encodeURIComponent(theme ?? '')}; path=/; max-age=31536000; samesite=lax`;
+            } catch { }
+
+            if (theme === 'system') {
+                const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                document.documentElement.classList.toggle('dark-theme', dark);
+            } else {
+                document.documentElement.classList.toggle('dark-theme', theme === 'dark');
+            }
+        };
+
+        // Read the current value of an input element (supports browser autofill)
+        window.getElementValue = (selector) => {
+            const el = document.querySelector(selector);
+            return el ? (el.value ?? '') : '';
+        };
+
+        window.getCookieValue = (name) => {
+            const prefix = name + '=';
+            const parts = document.cookie ? document.cookie.split('; ') : [];
+            for (let i = 0; i < parts.length; i++) {
+                if (parts[i].startsWith(prefix)) return decodeURIComponent(parts[i].substring(prefix.length));
+            }
+            return '';
+        };
+
         window.isSpeaking = () => window.speechSynthesis.speaking;
+
+        window.startSpeechRecognition = () => {
+            return new Promise((resolve, reject) => {
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                if (!SpeechRecognition) {
+                    alert("Speech recognition is not supported in this browser.");
+                    reject("Not supported");
+                    return;
+                }
+                const recognition = new SpeechRecognition();
+                recognition.lang = 'en-US';
+                recognition.interimResults = false;
+                recognition.maxAlternatives = 1;
+
+                recognition.onresult = (event) => {
+                    resolve(event.results[0][0].transcript);
+                };
+
+                recognition.onerror = (event) => {
+                    reject(event.error);
+                };
+
+                recognition.start();
+            });
+        };
     </script>
 
     <script src="_framework/blazor.web.js"></script>
