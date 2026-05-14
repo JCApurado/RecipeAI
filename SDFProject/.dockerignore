@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+**/publish/
+.git/
+.gitignore
+*.user
+*.suo
+*.log
