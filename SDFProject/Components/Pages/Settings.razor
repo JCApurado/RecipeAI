@@ -1,0 +1,324 @@
+@page "/settings"
+@inject UserSession UserSession
+@inject RecipeService RecipeService
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<div class="page-content page-content--narrow">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Settings</h1>
+            <p class="page-subtitle">Manage your account and app preferences</p>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_message))
+    {
+        <div class="alert @(_isError ? "alert--error" : "alert--success")" style="margin-bottom: 20px;">
+            @_message
+        </div>
+    }
+
+    <div class="settings-grid">
+        <!-- Profile Section -->
+        <div class="section">
+            <div class="section-header">
+                <h2 class="section-title">Profile Information</h2>
+            </div>
+            <div class="upload-form">
+                <div class="form-group">
+                    <label class="form-label">Full Name</label>
+                    <input type="text" class="form-control" @bind="_newName" placeholder="Enter your full name" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Email Address</label>
+                    <input type="email" class="form-control" @bind="_newEmail" placeholder="Enter your email" />
+                    <p class="form-hint">Note: Changing email will require re-verification.</p>
+                </div>
+                <div class="form-actions">
+                    <button class="btn btn--primary" @onclick="UpdateProfile" disabled="@_isSaving">
+                        @(_isSaving ? "Saving..." : "Save Profile")
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Security Section -->
+        <div class="section" style="margin-top: 24px;">
+            <div class="section-header">
+                <h2 class="section-title">Security</h2>
+            </div>
+            <div class="upload-form">
+                <div class="form-group">
+                    <label class="form-label">New Password</label>
+                    <div style="position:relative; display:flex; align-items:center;">
+                        <input type="@(_showPassword ? "text" : "password")" class="form-control" @bind="_newPassword" placeholder="Enter new password" style="padding-right: 40px; width: 100%;" />
+                        <button type="button" @onclick="TogglePasswordVisibility" style="position:absolute; right: 12px; background:none; border:none; cursor:pointer; color: var(--color-text-light); display: flex; align-items: center; padding: 0;">
+                            @if (_showPassword) {
+                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                            } else {
+                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                            }
+                        </button>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Confirm Password</label>
+                    <div style="position:relative; display:flex; align-items:center;">
+                        <input type="@(_showPassword ? "text" : "password")" class="form-control" @bind="_confirmPassword" placeholder="Confirm new password" style="padding-right: 40px; width: 100%;" />
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button class="btn btn--primary" @onclick="UpdatePassword" disabled="@_isSavingPassword">
+                        @(_isSavingPassword ? "Updating..." : "Update Password")
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- App Preferences -->
+        <div class="section" style="margin-top: 24px;">
+            <div class="section-header">
+                <h2 class="section-title">Preferences</h2>
+            </div>
+            <div class="upload-form">
+                <div class="form-group">
+                    <label class="form-label">Theme</label>
+                    <div class="filter-chips">
+                        <div class="chip @(_theme == "light" ? "chip--active" : "")" @onclick='() => SavePreference("theme", "light")'>Light</div>
+                        <div class="chip @(_theme == "dark" ? "chip--active" : "")" @onclick='() => SavePreference("theme", "dark")'>Dark</div>
+                        <div class="chip @(_theme == "system" ? "chip--active" : "")" @onclick='() => SavePreference("theme", "system")'>System</div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">AI Assistant Voice</label>
+                    <div style="display:flex;gap:8px">
+                        <select class="form-control" value="@_selectedVoice" @onchange='(e) => SavePreference("voice", e.Value?.ToString() ?? "")'>
+                            <option value="">Default Voice</option>
+
+                            @foreach (var voice in _availableVoices)
+                            {
+                                <option value="@voice.name">@voice.name (@voice.lang)</option>
+                            }
+                        </select>
+                        <button class="btn btn--secondary" @onclick="TestVoice" title="Test voice">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                        </button>
+                    </div>
+                    <p class="form-hint">Voices vary by browser and operating system.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Danger Zone -->
+        <div class="section" style="margin-top: 24px; border-color: #FEE2E2;">
+            <div class="section-header">
+                <h2 class="section-title" style="color: #EF4444;">Danger Zone</h2>
+            </div>
+            <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
+                Once you delete your account, there is no going back. Please be certain.
+            </p>
+            <button class="btn btn--outline" style="color: #EF4444; border-color: #EF4444;" @onclick="ShowDeleteConfirm">
+                Delete My Account
+            </button>
+        </div>
+    </div>
+</div>
+
+@if (_showDeleteConfirm)
+{
+    <div class="modal-overlay" @onclick="CancelDelete">
+        <div class="modal" @onclick:stopPropagation="true">
+            <div class="modal__body">
+                <h3 class="modal__title" style="color: #EF4444;">Delete Account?</h3>
+                <p>This action is permanent and will delete all your recipes and chat history.</p>
+                <div class="modal__actions">
+                    <button class="btn btn--secondary" @onclick="CancelDelete">Cancel</button>
+                    <button class="btn btn--primary" style="background:#EF4444" @onclick="ConfirmDelete" disabled="@_isDeleting">
+                        @(_isDeleting ? "Deleting..." : "Delete Account")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .alert--error {
+        background: #FEE2E2;
+        color: #EF4444;
+        border: 1px solid #FECACA;
+    }
+</style>
+
+@code {
+    private string _newName = "";
+    private string _newEmail = "";
+    private string _newPassword = "";
+    private string _confirmPassword = "";
+    private bool _showPassword = false;
+    private string _theme = "light";
+
+    private string _selectedVoice = "";
+    private List<VoiceInfo> _availableVoices = new()
+    {
+        new VoiceInfo { name = "Microsoft David (Male)", lang = "en-US" },
+        new VoiceInfo { name = "Microsoft Zira (Female)", lang = "en-US" },
+        new VoiceInfo { name = "Microsoft Mark (Male)", lang = "en-US" },
+        new VoiceInfo { name = "Microsoft Aria Natural (Female)", lang = "en-US" },
+        new VoiceInfo { name = "Microsoft Guy Natural (Male)", lang = "en-US" }
+    };
+    
+    private string? _message;
+    private bool _isError;
+    private bool _isSaving;
+    private bool _isSavingPassword;
+    private bool _isDeleting;
+    private bool _showDeleteConfirm;
+
+    public class VoiceInfo {
+        public string name { get; set; } = "";
+        public string lang { get; set; } = "";
+    }
+
+    protected override void OnInitialized()
+    {
+        _newName = UserSession.FullName;
+        _newEmail = UserSession.Email;
+        _theme = UserSession.Theme;
+
+        _selectedVoice = UserSession.PreferredVoice;
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        // No JS interop needed for voices anymore!
+    }
+
+    private async Task SavePreference(string type, string value)
+    {
+        Console.WriteLine($"[Settings] Saving preference: {type} = {value}");
+        _message = null;
+        string? error = null;
+
+        if (type == "theme") 
+        {
+            _theme = value;
+            error = await UserSession.UpdateProfileAsync(newTheme: value);
+        }
+
+        else if (type == "voice")
+        {
+            _selectedVoice = value;
+            try { await JS.InvokeVoidAsync("localStorage.setItem", "pref-voice", value); } catch { }
+            error = await UserSession.UpdateProfileAsync(newVoice: value);
+        }
+
+        if (error != null) ShowMessage(error, true);
+        else 
+        {
+            ShowMessage("Preference saved successfully.");
+            StateHasChanged();
+        }
+    }
+
+    private async Task TestVoice()
+    {
+        await JS.InvokeVoidAsync("speakText", "Hello! This is how I will sound in our conversations.", _selectedVoice);
+    }
+
+    private async Task UpdateProfile()
+    {
+        if (string.IsNullOrWhiteSpace(_newName) || string.IsNullOrWhiteSpace(_newEmail))
+        {
+            ShowMessage("Name and Email are required.", true);
+            return;
+        }
+
+        _isSaving = true;
+        _message = null;
+
+        var error = await UserSession.UpdateProfileAsync(newName: _newName, newEmail: _newEmail);
+        
+        _isSaving = false;
+        if (error == null)
+        {
+            ShowMessage("Profile updated successfully.");
+        }
+        else
+        {
+            ShowMessage(error, true);
+        }
+    }
+
+    private async Task UpdatePassword()
+    {
+        if (string.IsNullOrEmpty(_newPassword))
+        {
+            _isError = true;
+            _message = "Password cannot be empty.";
+            return;
+        }
+
+        if (_newPassword != _confirmPassword)
+        {
+            _isError = true;
+            _message = "Passwords do not match.";
+            return;
+        }
+
+        _isSavingPassword = true;
+        _message = null;
+
+        string? error = await UserSession.UpdateProfileAsync(newPassword: _newPassword);
+
+        if (error == null)
+        {
+            _isError = false;
+            _message = "Password updated successfully.";
+            _newPassword = "";
+            _confirmPassword = "";
+        }
+        else
+        {
+            _isError = true;
+            _message = error;
+        }
+
+        _isSavingPassword = false;
+    }
+
+    private void TogglePasswordVisibility()
+    {
+        _showPassword = !_showPassword;
+    }
+
+    private void ShowDeleteConfirm() => _showDeleteConfirm = true;
+    private void CancelDelete() => _showDeleteConfirm = false;
+
+    private async Task ConfirmDelete()
+    {
+        _isDeleting = true;
+        await RecipeService.DeleteAllUserDataAsync();
+        var error = await UserSession.DeleteAccountAsync();
+        _isDeleting = false;
+        
+        if (error == null)
+        {
+            Nav.NavigateTo("/login");
+        }
+        else
+        {
+            ShowMessage(error, true);
+            _showDeleteConfirm = false;
+        }
+    }
+
+    private void ShowMessage(string msg, bool isError = false)
+    {
+        _message = msg;
+        _isError = isError;
+        StateHasChanged();
+    }
+}

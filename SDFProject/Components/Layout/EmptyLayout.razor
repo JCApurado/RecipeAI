@@ -1,0 +1,43 @@
+﻿@inherits LayoutComponentBase
+@inject UserSession UserSession
+@inject IJSRuntime JS
+
+<div class="empty-layout-container">
+    @Body
+</div>
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // Do NOT force the default session theme ("light") on startup.
+            // Respect the cookie-cached theme so the login/register screen stays dark on fresh open.
+            try
+            {
+                var cookieTheme = await JS.InvokeAsync<string>("getCookieValue", "pref-theme");
+                if (!string.IsNullOrWhiteSpace(cookieTheme))
+                {
+                    await ApplyTheme(cookieTheme);
+                }
+                else
+                {
+                    await ApplyTheme();
+                }
+            }
+            catch
+            {
+                await ApplyTheme();
+            }
+        }
+    }
+
+    private async Task ApplyTheme(string? theme = null)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("setTheme", theme ?? UserSession.Theme);
+        }
+        catch { }
+    }
+}

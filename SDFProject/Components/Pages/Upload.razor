@@ -1,36 +1,84 @@
 @page "/upload"
 @rendermode InteractiveServer
+@inject RecipeService RecipeService
+@inject GeminiService GeminiService
+@inject DocxService DocxService
+@inject UserSession UserSession
+@inject NavigationManager Nav
+@using System.Text.Json
 
 <PageTitle>Upload Recipe - Recipe Assistant</PageTitle>
+
 
 <div class="page-content page-content--narrow">
     <div class="page-header">
         <div>
             <h1 class="page-title">Upload a Recipe</h1>
-            <p class="page-subtitle">Add your recipe manually or upload an image</p>
+            <p class="page-subtitle">Add manually, upload a file, or send an image to AI</p>
         </div>
     </div>
 
     <div class="upload-tabs">
-        <button class="upload-tab @(_activeTab == "manual" ? "upload-tab--active" : "")" @onclick='() => _activeTab = "manual"'>
-            ✏️ Enter Manually
+        <button class="upload-tab @(_activeTab == "manual" ? "upload-tab--active" : "")" @onclick='() => SetTab("manual")'>
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
+            Manual
         </button>
-        <button class="upload-tab @(_activeTab == "image" ? "upload-tab--active" : "")" @onclick='() => _activeTab = "image"'>
-            📷 Upload Image
+        <button class="upload-tab @(_activeTab == "file" ? "upload-tab--active" : "")" @onclick='() => SetTab("file")'>
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+            File
         </button>
-        <button class="upload-tab @(_activeTab == "url" ? "upload-tab--active" : "")" @onclick='() => _activeTab = "url"'>
-            🔗 Import from URL
+        <button class="upload-tab @(_activeTab == "image" ? "upload-tab--active" : "")" @onclick='() => SetTab("image")'>
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+            Image (AI)
         </button>
     </div>
+
+    <div class="upload-body">
+        @if (!string.IsNullOrEmpty(_successMessage))
+        {
+            <div class="alert alert--success">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:8px"><polyline points="20 6 9 17 4 12"/></svg>
+                @_successMessage 
+                <a href="/recipes">View my recipes &rarr;</a>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <div class="alert" style="background:#FEF2F2;border:1px solid #FECACA;color:#DC2626;border-radius:0.5rem;padding:0.75rem 1rem;margin-bottom:1rem;display:flex;align-items:center">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:8px"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" x2="12" y1="9" y2="13"/><line x1="12" x2="12.01" y1="17" y2="17"/></svg>
+                @_errorMessage
+            </div>
+        }
 
     @if (_activeTab == "manual")
     {
         <div class="upload-form card">
             <div class="form-group">
+                <label class="form-label">Recipe Photo</label>
+                <div class="image-picker">
+                    @if (_recipeImagePreview != null)
+                    {
+                        <div class="image-picker__preview">
+                            <img src="@_recipeImagePreview" />
+                            <button class="image-picker__remove" @onclick="() => { _recipeImagePreview = null; _recipeImageBytes = null; }">&times;</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="image-picker__dropzone">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                            <span>Upload cover photo</span>
+                            <InputFile OnChange="HandleRecipeImageUpload" accept="image/*" class="image-picker__input" />
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="form-group">
                 <label class="form-label">Recipe Name *</label>
                 <input type="text" class="form-control" placeholder="e.g. Grandma's Lasagna" @bind="_name" />
             </div>
-
             <div class="form-row">
                 <div class="form-group">
                     <label class="form-label">Category</label>
@@ -47,104 +95,452 @@
                 </div>
                 <div class="form-group">
                     <label class="form-label">Prep Time</label>
-                    <input type="text" class="form-control" placeholder="e.g. 30 min" @bind="_time" />
+                    <input type="text" class="form-control" placeholder="e.g. 30 min" @bind="_prepTime" />
                 </div>
                 <div class="form-group">
                     <label class="form-label">Servings</label>
-                    <input type="number" class="form-control" placeholder="4" @bind="_servings" min="1" />
+                    <input type="number" class="form-control" @bind="_servings" min="1" />
                 </div>
             </div>
-
             <div class="form-group">
                 <label class="form-label">Description</label>
-                <textarea class="form-control" placeholder="Brief description of the recipe..." @bind="_description" rows="2"></textarea>
+                <textarea class="form-control" @bind="_description" rows="2" placeholder="Brief description..."></textarea>
             </div>
-
             <div class="form-group">
-                <label class="form-label">Ingredients *</label>
-                @for (int i = 0; i < _ingredients.Count; i++)
-                {
-                    var idx = i;
-                    <div class="ingredient-row">
-                        <input type="text" class="form-control" placeholder="e.g. 2 cups flour" value="@_ingredients[idx]" @oninput="e => _ingredients[idx] = e.Value?.ToString() ?? string.Empty" />
-                        <button class="btn btn--ghost btn--sm" @onclick="() => _ingredients.RemoveAt(idx)">✕</button>
-                    </div>
-                }
-                <button class="btn btn--outline btn--sm" @onclick="AddIngredient">+ Add Ingredient</button>
+                <label class="form-label">Ingredients * <span style="font-weight:400;color:#9CA3AF">(one per line)</span></label>
+                <textarea class="form-control" @bind="_ingredients" rows="6" placeholder="2 cups flour&#10;1 tsp salt&#10;..."></textarea>
             </div>
-
             <div class="form-group">
                 <label class="form-label">Instructions *</label>
-                <textarea class="form-control" placeholder="Step-by-step cooking instructions..." @bind="_instructions" rows="6"></textarea>
+                <textarea class="form-control" @bind="_instructions" rows="8" placeholder="Step 1: ...&#10;Step 2: ..."></textarea>
             </div>
-
-            @if (_submitted)
-            {
-                <div class="alert alert--success">
-                    ✅ Recipe saved successfully! <a href="/recipes">View my recipes →</a>
-                </div>
-            }
-
             <div class="form-actions">
                 <button class="btn btn--secondary" @onclick="ResetForm">Cancel</button>
-                <button class="btn btn--primary" @onclick="SubmitRecipe" disabled="@(string.IsNullOrWhiteSpace(_name))">
-                    Save Recipe
+                <button class="btn btn--primary" @onclick="SaveManual" disabled="@(_isSaving || string.IsNullOrWhiteSpace(_name))">
+                    @(_isSaving ? "Saving..." : "Save Recipe")
                 </button>
             </div>
         </div>
     }
-    else if (_activeTab == "image")
-    {
-        <div class="card upload-drop-zone">
-            <div class="drop-zone">
-                <div class="drop-zone__icon">📷</div>
-                <h3>Drop an image here</h3>
-                <p>Upload a photo of a recipe card, cookbook page, or screenshot</p>
-                <p class="drop-zone__formats">Supports: JPG, PNG, WEBP, PDF</p>
-                <button class="btn btn--primary">Choose File</button>
-            </div>
-        </div>
-    }
-    else if (_activeTab == "url")
+    else if (_activeTab == "file")
     {
         <div class="card">
-            <div class="form-group">
-                <label class="form-label">Recipe URL</label>
-                <input type="url" class="form-control" placeholder="https://example.com/recipe/..." @bind="_importUrl" />
-                <p class="form-hint">Paste a link from any recipe website and we'll import it automatically.</p>
+            <div class="drop-zone" style="margin-bottom:1.5rem">
+                <div class="drop-zone__icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+                </div>
+                <h3>Upload a recipe file</h3>
+                <p>DOCX, TXT, MD, or any text-based file</p>
+                <InputFile OnChange="HandleFileUpload" accept=".docx,.txt,.md,.json" class="btn btn--primary" style="margin-top:0.75rem" />
             </div>
-            <button class="btn btn--primary" disabled="@(string.IsNullOrWhiteSpace(_importUrl))">
-                Import Recipe
-            </button>
+            @if (_fileText is not null && _extractedFromFile is null)
+            {
+                <div class="alert alert--info" style="margin-bottom:1rem">
+                    <strong>File loaded:</strong> @_name
+                </div>
+                <button class="btn btn--primary" @onclick="ExtractFromFile" disabled="@_isSaving" style="width:100%;margin-bottom:1rem">
+                    @(_isSaving ? "Processing with AI..." : "Extract Recipe with AI")
+                </button>
+            }
+
+            @if (_extractedFromFile is not null)
+            {
+                <div class="upload-form">
+                    <div class="form-group">
+                        <label class="form-label">Recipe Photo</label>
+                        <div class="image-picker">
+                            @if (_recipeImagePreview != null)
+                            {
+                                <div class="image-picker__preview">
+                                    <img src="@_recipeImagePreview" />
+                                    <button class="image-picker__remove" @onclick="() => { _recipeImagePreview = null; _recipeImageBytes = null; }">&times;</button>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="image-picker__dropzone">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                                    <span>Upload cover photo</span>
+                                    <InputFile OnChange="HandleRecipeImageUpload" accept="image/*" class="image-picker__input" />
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Recipe Name *</label>
+                        <input type="text" class="form-control" placeholder="e.g. Grandma's Lasagna" @bind="_name" />
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Category</label>
+                            <select class="form-control" @bind="_category">
+                                <option value="">Select category</option>
+                                <option>Italian</option>
+                                <option>Asian</option>
+                                <option>Mexican</option>
+                                <option>American</option>
+                                <option>Vegetarian</option>
+                                <option>Dessert</option>
+                                <option>Other</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Prep Time</label>
+                            <input type="text" class="form-control" placeholder="e.g. 30 min" @bind="_prepTime" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Servings</label>
+                            <input type="number" class="form-control" @bind="_servings" min="1" />
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Description</label>
+                        <textarea class="form-control" @bind="_description" rows="2" placeholder="Brief description..."></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Ingredients * <span style="font-weight:400;color:#9CA3AF">(one per line)</span></label>
+                        <textarea class="form-control" @bind="_ingredients" rows="6" placeholder="2 cups flour&#10;1 tsp salt&#10;..."></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Instructions *</label>
+                        <textarea class="form-control" @bind="_instructions" rows="8" placeholder="Step 1: ...&#10;Step 2: ..."></textarea>
+                    </div>
+                    <div class="form-actions">
+                        <button class="btn btn--secondary" @onclick="() => _extractedFromFile = null">Cancel</button>
+                        <button class="btn btn--primary" @onclick="SaveFromFile" disabled="@(_isSaving || string.IsNullOrWhiteSpace(_name))">
+                            @(_isSaving ? "Saving..." : "Save Recipe")
+                        </button>
+                    </div>
+                </div>
+            }
         </div>
     }
+    else if (_activeTab == "image")
+    {
+        <div class="card">
+            <div class="drop-zone" style="margin-bottom:1.5rem">
+                <div class="drop-zone__icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+                </div>
+                <h3>Upload a recipe image</h3>
+                <p>Groq AI will read the image and extract the recipe for you</p>
+                <p class="drop-zone__formats">Supports: JPG, PNG, WEBP</p>
+                <InputFile OnChange="HandleImageUpload" accept="image/*" class="btn btn--primary" style="margin-top:0.75rem" />
+            </div>
+            @if (_imageBase64 is not null)
+            {
+                <img src="data:@_imageMimeType;base64,@_imageBase64" style="max-width:100%;border-radius:0.5rem;margin-bottom:1rem" />
+                <button class="btn btn--primary" @onclick="ExtractFromImage" disabled="@_isSaving" style="width:100%;display:flex;align-items:center;justify-content:center;gap:8px">
+                    @if (_isSaving)
+                    {
+                        <span>Extracting with AI...</span>
+                    }
+                    else
+                    {
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
+                        <span>Extract Recipe with Groq</span>
+                    }
+                </button>
+            }
+
+            @if (_extractedFromImage is not null)
+            {
+                <div class="upload-form" style="margin-top:1.5rem">
+                    <div class="form-group">
+                        <label class="form-label">Recipe Photo</label>
+                        <div class="image-picker">
+                            @if (_recipeImagePreview != null)
+                            {
+                                <div class="image-picker__preview">
+                                    <img src="@_recipeImagePreview" />
+                                    <button class="image-picker__remove" @onclick="() => { _recipeImagePreview = null; _recipeImageBytes = null; }">&times;</button>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="image-picker__dropzone">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                                    <span>Upload cover photo</span>
+                                    <InputFile OnChange="HandleRecipeImageUpload" accept="image/*" class="image-picker__input" />
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Recipe Name *</label>
+                        <input type="text" class="form-control" placeholder="e.g. Grandma's Lasagna" @bind="_name" />
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Category</label>
+                            <select class="form-control" @bind="_category">
+                                <option value="">Select category</option>
+                                <option>Italian</option>
+                                <option>Asian</option>
+                                <option>Mexican</option>
+                                <option>American</option>
+                                <option>Vegetarian</option>
+                                <option>Dessert</option>
+                                <option>Other</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Prep Time</label>
+                            <input type="text" class="form-control" placeholder="e.g. 30 min" @bind="_prepTime" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Servings</label>
+                            <input type="number" class="form-control" @bind="_servings" min="1" />
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Description</label>
+                        <textarea class="form-control" @bind="_description" rows="2" placeholder="Brief description..."></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Ingredients * <span style="font-weight:400;color:#9CA3AF">(one per line)</span></label>
+                        <textarea class="form-control" @bind="_ingredients" rows="6" placeholder="2 cups flour&#10;1 tsp salt&#10;..."></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Instructions *</label>
+                        <textarea class="form-control" @bind="_instructions" rows="8" placeholder="Step 1: ...&#10;Step 2: ..."></textarea>
+                    </div>
+                    <div class="form-actions">
+                        <button class="btn btn--secondary" @onclick="() => _extractedFromImage = null">Cancel</button>
+                        <button class="btn btn--primary" @onclick="SaveFromImage" disabled="@(_isSaving || string.IsNullOrWhiteSpace(_name))">
+                            @(_isSaving ? "Saving..." : "Save Recipe")
+                        </button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    </div>
 </div>
 
 @code {
     private string _activeTab = "manual";
     private string _name = "";
     private string _category = "";
-    private string _time = "";
+    private string _prepTime = "";
     private int _servings = 4;
     private string _description = "";
+    private string _ingredients = "";
     private string _instructions = "";
-    private string _importUrl = "";
-    private bool _submitted = false;
-    private List<string> _ingredients = new() { "", "" };
+    private bool _isSaving = false;
+    private string? _successMessage;
+    private string? _errorMessage;
 
-    private void AddIngredient() => _ingredients.Add("");
+    // Recipe Image
+    private byte[]? _recipeImageBytes;
+    private string? _recipeImageName;
+    private string? _recipeImageContentType;
+    private string? _recipeImagePreview;
 
-    private void SubmitRecipe()
+    // File
+    private string? _fileText;
+    private string? _extractedFromFile;
+
+    // Image
+    private string? _imageBase64;
+    private string? _imageMimeType;
+    private string? _extractedFromImage;
+
+    private void SetTab(string tab)
     {
-        // Placeholder – hook up real save logic here
-        _submitted = true;
+        _activeTab = tab;
+        _successMessage = _errorMessage = null;
+    }
+
+    private async Task SaveManual()
+    {
+        if (string.IsNullOrWhiteSpace(_name)) return;
+        _isSaving = true;
+        _errorMessage = null;
+
+        try
+        {
+            string? imageUrl = null;
+            if (_recipeImageBytes != null)
+            {
+                imageUrl = await RecipeService.UploadImageAsync(_recipeImageBytes, _recipeImageName!, _recipeImageContentType!);
+            }
+
+            var recipe = new Recipe
+            {
+                Title = _name.Trim(),
+                Description = _description.Trim(),
+                Category = _category,
+                PrepTime = _prepTime,
+                Servings = _servings,
+                Ingredients = _ingredients.Trim(),
+                Instructions = _instructions.Trim(),
+                ImageUrl = imageUrl,
+                Emoji = RecipeService.EmojiForCategory(_category),
+                Color = RecipeService.ColorForCategory(_category)
+            };
+            await RecipeService.AddAsync(recipe);
+            _successMessage = $"\"{_name}\" saved successfully!";
+            ResetForm();
+        }
+        catch (Exception ex) { _errorMessage = ex.Message; }
+        finally { _isSaving = false; }
+    }
+
+    private async Task HandleFileUpload(InputFileChangeEventArgs e)
+    {
+        _errorMessage = null;
+        try
+        {
+            var file = e.File;
+            var extension = System.IO.Path.GetExtension(file.Name).ToLower();
+            using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+            
+            if (extension == ".docx")
+            {
+                _fileText = DocxService.ExtractText(stream);
+            }
+            else
+            {
+                using var reader = new StreamReader(stream);
+                _fileText = await reader.ReadToEndAsync();
+            }
+            
+            _name = System.IO.Path.GetFileNameWithoutExtension(file.Name);
+        }
+        catch (Exception ex) { _errorMessage = $"Failed to read file: {ex.Message}"; }
+    }
+
+    private async Task ExtractFromFile()
+    {
+        if (string.IsNullOrWhiteSpace(_fileText)) return;
+        _isSaving = true;
+        _errorMessage = null;
+        try
+        {
+            var json = await GeminiService.ExtractRecipeFromTextAsync(_fileText);
+            ParseRecipeJson(json);
+            _extractedFromFile = "done";
+        }
+        catch (Exception ex) { _errorMessage = "AI Extraction failed: " + ex.Message; }
+        finally { _isSaving = false; }
+    }
+
+    private async Task SaveFromFile()
+    {
+        await SaveManual(); // Reuse manual save as all fields are populated
+        _fileText = null;
+        _extractedFromFile = null;
+    }
+
+    private void ParseRecipeJson(string json)
+    {
+        // Basic cleanup in case of markdown blocks
+        if (json.Contains("```json")) json = json.Split("```json")[1].Split("```")[0];
+        else if (json.Contains("```")) json = json.Split("```")[1].Split("```")[0];
+
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        if (root.TryGetProperty("Title", out var t)) _name = t.GetString() ?? "";
+        if (root.TryGetProperty("Category", out var c)) _category = c.GetString() ?? "";
+        if (root.TryGetProperty("PrepTime", out var p)) _prepTime = p.GetString() ?? "";
+        if (root.TryGetProperty("Servings", out var s)) _servings = s.ValueKind == JsonValueKind.Number ? s.GetInt32() : 4;
+        if (root.TryGetProperty("Description", out var d)) _description = d.GetString() ?? "";
+        
+        if (root.TryGetProperty("Ingredients", out var i))
+        {
+            if (i.ValueKind == JsonValueKind.Array)
+                _ingredients = string.Join("\n", i.EnumerateArray().Select(x => x.GetString()));
+            else
+                _ingredients = i.GetString() ?? "";
+        }
+
+        if (root.TryGetProperty("Instructions", out var ins))
+        {
+            if (ins.ValueKind == JsonValueKind.Array)
+                _instructions = string.Join("\n", ins.EnumerateArray().Select(x => x.GetString()));
+            else
+                _instructions = ins.GetString() ?? "";
+        }
+    }
+
+    private async Task HandleImageUpload(InputFileChangeEventArgs e)
+    {
+        _errorMessage = null;
+        try
+        {
+            var file = e.File;
+            _imageMimeType = file.ContentType;
+            _recipeImageName = file.Name;
+            _recipeImageContentType = file.ContentType;
+
+            using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            var bytes = ms.ToArray();
+            
+            _imageBase64 = Convert.ToBase64String(bytes);
+            _recipeImageBytes = bytes;
+            _recipeImagePreview = $"data:{_imageMimeType};base64,{_imageBase64}";
+        }
+        catch (Exception ex) { _errorMessage = $"Failed to read image: {ex.Message}"; }
+    }
+
+    private async Task ExtractFromImage()
+    {
+        if (_imageBase64 == null || _imageMimeType == null) return;
+        _isSaving = true;
+        _errorMessage = null;
+        try
+        {
+            var json = await GeminiService.ExtractRecipeFromImageAsync(_imageBase64, _imageMimeType);
+            ParseRecipeJson(json);
+            _extractedFromImage = "done";
+        }
+        catch (Exception ex) 
+        { 
+            _errorMessage = "Failed to parse AI response. Error: " + ex.Message; 
+        }
+        finally { _isSaving = false; }
+    }
+
+    private async Task SaveFromImage()
+    {
+        await SaveManual();
+        _imageBase64 = null;
+        _extractedFromImage = null;
+    }
+
+    private async Task HandleRecipeImageUpload(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            var file = e.File;
+            _recipeImageName = file.Name;
+            _recipeImageContentType = file.ContentType;
+            
+            using var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            _recipeImageBytes = ms.ToArray();
+            _recipeImagePreview = $"data:{_recipeImageContentType};base64,{Convert.ToBase64String(_recipeImageBytes)}";
+        }
+        catch (Exception ex) { _errorMessage = $"Image too large or invalid: {ex.Message}"; }
     }
 
     private void ResetForm()
     {
-        _name = _category = _time = _description = _instructions = "";
+        _name = "";
+        _category = "";
+        _prepTime = "";
         _servings = 4;
-        _ingredients = new() { "", "" };
-        _submitted = false;
+        _description = "";
+        _ingredients = "";
+        _instructions = "";
+        _recipeImageBytes = null;
+        _recipeImagePreview = null;
     }
 }
