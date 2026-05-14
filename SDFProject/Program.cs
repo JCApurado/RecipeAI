@@ -46,7 +46,12 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-app.UseHttpsRedirection();
+// In Render, TLS is terminated at the proxy and the app usually only listens on HTTP.
+// Enabling HTTPS redirection inside the container can cause warnings/redirect issues.
+if (app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 app.UseStaticFiles();
 app.UseAntiforgery();
 
