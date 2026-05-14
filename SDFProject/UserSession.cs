@@ -28,6 +28,7 @@ public class UserSession
     private readonly IHttpClientFactory _httpFactory;
     private readonly string _restBase;
     private readonly string _anonKey;
+    private readonly string? _authRedirectTo;
 
     // Stores the user's JWT access token for authenticated Supabase requests
     private string? _accessToken;
@@ -76,6 +77,10 @@ public class UserSession
         var url = config["Supabase:Url"] ?? throw new Exception("Supabase:Url not configured");
         _anonKey = config["Supabase:AnonKey"] ?? throw new Exception("Supabase:AnonKey not configured");
         _restBase = url.TrimEnd('/') + "/rest/v1/";
+
+        // Optional: where Supabase should redirect after email confirmation.
+        // Set in Render env vars as: Auth__RedirectTo=https://<your-service>.onrender.com
+        _authRedirectTo = config["Auth:RedirectTo"];
     }
 
     private void LoadFromUser(Supabase.Gotrue.User user)
@@ -597,13 +602,20 @@ public class UserSession
     {
         try
         {
+            var signUpOptions = new Supabase.Gotrue.SignUpOptions
+            {
+                Data = new Dictionary<string, object> { { "full_name", fullName } }
+            };
+
+            if (!string.IsNullOrWhiteSpace(_authRedirectTo))
+            {
+                signUpOptions.RedirectTo = _authRedirectTo;
+            }
+
             var response = await _supabase.Client.Auth.SignUp(
                 email,
                 password,
-                new Supabase.Gotrue.SignUpOptions
-                {
-                    Data = new Dictionary<string, object> { { "full_name", fullName } }
-                });
+                signUpOptions);
 
             if (response?.User != null)
             {
