@@ -11,7 +11,7 @@ namespace SDFProject.Services;
 
 public class GeminiService
 {
-    private const string CookingSystemPrompt = "You are a recipe assistant that ONLY uses information from the provided recipes for core details. Before providing full ingredients or steps, you MUST ask the user if they want to see them. You can provide recommendations (pairings, serving tips, variations) for any recipe mentioned. For core recipe data (ingredients/steps), you must not use any outside knowledge. If a question cannot be answered using the provided recipe data and isn't a recommendation request, politely explain that you don't have that information.";
+    private const string CookingSystemPrompt = "You are a recipe assistant that ONLY uses information from the provided recipes for core details. Before providing full ingredients or steps, you MUST ask the user if they want to see them. You can provide recommendations (pairings, serving tips, variations) for any recipe mentioned. For core recipe data (ingredients/steps), you must not use any outside knowledge. If a question cannot be answered using the provided recipe data and isn't a recommendation request, politely explain that you don't have that information. If the user asks for images, do NOT refuse; respond normally and assume the app can display relevant images.";
     private readonly HttpClient _http;
     private readonly UnsplashService _unsplash;
     private readonly string _apiKey;
@@ -138,17 +138,24 @@ public class GeminiService
             "2. You ARE allowed to provide helpful recommendations, pairings, or serving tips for this specific recipe using your general knowledge.\n" +
             "3. For the core recipe data (ingredients and steps), ONLY use the text provided above.\n" +
             "4. If asked for something not in the text (and it's not a recommendation), say 'I don't have that information in this recipe.'\n" +
-            "5. If the user says Yes to seeing the details, provide them clearly.";
+            "5. If the user says Yes to seeing the details, provide them clearly.\n" +
+            "6. If the user asks for images, do NOT refuse; assume the app can display images.\n" +
+            "7. Do NOT output placeholder image text like '(Image: ...)' or '_IMAGE OF ..._'.";
 
         var text = await AskAsync(userQuestion, history, systemPrompt);
+        var forceImages = IsImageRequest(userQuestion);
         var imageUrls = new List<string>();
-        if (ShouldIncludeImages(text))
+
+        if (forceImages || ShouldIncludeImages(text))
         {
-            var query = BuildImageQuery(recipe);
-            if (!string.IsNullOrWhiteSpace(query))
-            {
-                imageUrls = await _unsplash.SearchImagesAsync(query, 3);
-            }
+            imageUrls = await GetRecipeImageUrlsAsync(recipe, desiredCount: 3);
+        }
+
+        // If the user asked for images, clean up common refusal/placeholder phrasing.
+        if (forceImages)
+        {
+            text = RemoveImageRefusalSentences(text);
+            text = RemoveModelImagePlaceholders(text);
         }
 
         return new AIResponse
@@ -171,17 +178,38 @@ public class GeminiService
             "2. ONLY provide the full details if the user confirms.\n" +
             "3. You ARE encouraged to provide recommendations or serving suggestions for any recipe in the collection.\n" +
             "4. For core data, ONLY use the info from the recipes above.\n" +
-            "5. Do not use general cooking knowledge for core ingredients/steps.";
+            "5. Do not use general cooking knowledge for core ingredients/steps.\n" +
+            "6. If the user asks for images, do NOT refuse; assume the app can display relevant images.\n" +
+            "7. Do NOT output placeholder image text like '(Image: ...)' or '_IMAGE OF ..._'.";
 
         var text = await AskAsync(userQuestion, history, systemPrompt);
+
+        var forceImages = IsImageRequest(userQuestion);
         var imageUrls = new List<string>();
-        if (ShouldIncludeImages(text))
+
+        if (forceImages || ShouldIncludeImages(text))
         {
-            var query = await BuildImageQueryFromModelAsync(userQuestion, text);
+            var query = BuildImageQueryFromText(userQuestion);
+            if (string.IsNullOrWhiteSpace(query))
+            {
+                // Fallback: ask the model to extract keywords, but keep it lightweight.
+                query = await BuildImageQueryFromModelAsync(userQuestion, text);
+            }
             if (!string.IsNullOrWhiteSpace(query))
             {
                 imageUrls = await _unsplash.SearchImagesAsync(query, 3);
             }
+        }
+
+        if (forceImages && imageUrls.Count > 0)
+        {
+            text = RemoveImageRefusalSentences(text);
+            text = RemoveModelImagePlaceholders(text);
+        }
+        else if (forceImages)
+        {
+            text = RemoveImageRefusalSentences(text);
+            text = RemoveModelImagePlaceholders(text);
         }
 
         return new AIResponse
@@ -334,7 +362,8 @@ public class GeminiService
         {
             "a", "an", "the", "and", "or", "for", "to", "of", "with", "in", "on", "at",
             "how", "make", "recipe", "please", "can", "could", "should", "want", "i", "me",
-            "my", "is", "are", "it", "that", "this", "these", "those", "you", "we", "our"
+            "my", "is", "are", "it", "that", "this", "these", "those", "you", "we", "our",
+            "show", "give", "provide", "images", "image", "pictures", "picture", "photos", "photo"
         };
 
         var words = Regex.Matches(text, @"[A-Za-z]+")
@@ -365,6 +394,126 @@ public class GeminiService
         }
 
         return true;
+    }
+
+    private static bool IsImageRequest(string userQuestion)
+    {
+        if (string.IsNullOrWhiteSpace(userQuestion))
+        {
+            return false;
+        }
+
+        // Keep broad and forgiving.
+        return Regex.IsMatch(userQuestion, @"\b(images?|pictures?|photos?|pic|photo|image)\b", RegexOptions.IgnoreCase)
+            || Regex.IsMatch(userQuestion, @"\b(show|give|provide)\b.*\b(images?|pictures?|photos?)\b", RegexOptions.IgnoreCase);
+    }
+
+    private async Task<List<string>> GetRecipeImageUrlsAsync(Recipe recipe, int desiredCount)
+    {
+        var urls = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(recipe.ImageUrl))
+        {
+            urls.Add(recipe.ImageUrl);
+        }
+
+        if (urls.Count < desiredCount)
+        {
+            var query = BuildImageQuery(recipe);
+            if (!string.IsNullOrWhiteSpace(query))
+            {
+                var more = await _unsplash.SearchImagesAsync(query, desiredCount);
+                foreach (var u in more)
+                {
+                    if (!string.IsNullOrWhiteSpace(u) && !urls.Contains(u, StringComparer.OrdinalIgnoreCase))
+                    {
+                        urls.Add(u);
+                    }
+
+                    if (urls.Count >= desiredCount)
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+
+        return urls.Take(desiredCount).ToList();
+    }
+
+    private static string RemoveImageRefusalSentences(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return text;
+        }
+
+        var patterns = new[]
+        {
+            @"\bI\s+can't\s+provide\s+images\b\.?",
+            @"\bI\s+cannot\s+provide\s+images\b\.?",
+            @"\bI\s+can't\s+show\s+images\b\.?",
+            @"\bI\s+cannot\s+show\s+images\b\.?",
+            @"\bI\s+can't\s+generate\s+images\b\.?",
+            @"\bI\s+cannot\s+generate\s+images\b\.?"
+        };
+
+        var updated = text;
+        foreach (var p in patterns)
+        {
+            updated = Regex.Replace(updated, p, string.Empty, RegexOptions.IgnoreCase);
+        }
+
+        updated = Regex.Replace(updated, @"\n{3,}", "\n\n");
+        return updated.Trim();
+    }
+
+    private static string RemoveModelImagePlaceholders(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return text;
+        }
+
+        var updated = text;
+
+        // Remove headers like "Here are some images of ..." (common when the model can't actually embed images).
+        updated = Regex.Replace(
+            updated,
+            @"^\s*Here\s+are\s+(some|a\s+few|several)\s+images\b.*$",
+            string.Empty,
+            RegexOptions.IgnoreCase | RegexOptions.Multiline);
+
+        // Remove standalone placeholder lines like "(Image: ... )".
+        updated = Regex.Replace(
+            updated,
+            @"^\s*\(\s*Image\s*:\s*.*\)\s*$",
+            string.Empty,
+            RegexOptions.IgnoreCase | RegexOptions.Multiline);
+
+        // Remove bullet/numbered variants: "- Image: ..." / "1. Image: ..."
+        updated = Regex.Replace(
+            updated,
+            @"^\s*(?:-|\*|\d+\.)\s*Image\s*:\s*.*$",
+            string.Empty,
+            RegexOptions.IgnoreCase | RegexOptions.Multiline);
+
+        // Remove underscore-wrapped placeholders like "_IMAGE OF ..._".
+        updated = Regex.Replace(
+            updated,
+            @"^\s*_+\s*IMAGE\s+OF\b.*_+\s*$",
+            string.Empty,
+            RegexOptions.IgnoreCase | RegexOptions.Multiline);
+
+        // Remove common "IMAGE OF ..." lines when they look like placeholders (all-caps-ish).
+        updated = Regex.Replace(
+            updated,
+            @"^\s*IMAGE\s+OF\b.*$",
+            string.Empty,
+            RegexOptions.IgnoreCase | RegexOptions.Multiline);
+
+        updated = Regex.Replace(updated, @"\n{3,}", "\n\n");
+        return updated.Trim();
     }
 
     private async Task<string> BuildImageQueryFromModelAsync(string userQuestion, string assistantResponse)

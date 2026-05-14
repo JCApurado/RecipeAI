@@ -156,10 +156,32 @@ else
 @code {
     private bool _mobileSidebarOpen = false;
     private bool _showLogoutConfirm = false;
+    private bool _navHandlerAttached;
 
     protected override void OnInitialized()
     {
         UserSession.OnChange += OnUserSessionChanged;
+
+        // Ensure any ongoing TTS from the chat page stops when the user switches menus/routes.
+        Nav.LocationChanged += HandleLocationChanged;
+        _navHandlerAttached = true;
+    }
+
+    private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        _ = StopChatAudioAsync();
+    }
+
+    private async Task StopChatAudioAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("stopSpeaking");
+        }
+        catch
+        {
+            // Ignore JS interop failures (e.g., during prerender/dispose).
+        }
     }
 
     private string? _currentTheme;
@@ -226,5 +248,14 @@ else
     public void Dispose()
     {
         UserSession.OnChange -= OnUserSessionChanged;
+
+        if (_navHandlerAttached)
+        {
+            Nav.LocationChanged -= HandleLocationChanged;
+            _navHandlerAttached = false;
+        }
+
+        // Safety net: if layout is torn down while speech is active, cancel it.
+        _ = StopChatAudioAsync();
     }
 }

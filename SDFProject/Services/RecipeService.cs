@@ -231,16 +231,43 @@ public class RecipeService
 
     public async Task<Recipe> UpdateAsync(Recipe recipe)
     {
+        if (!_userSession.IsLoggedIn)
+        {
+            throw new UnauthorizedAccessException("You must be logged in to update recipes.");
+        }
+
+        var userId = _userSession.UserId!;
+
+        // Defense-in-depth: prevent updating recipes that don't belong to the current user.
+        if (!string.IsNullOrWhiteSpace(recipe.UserId) && !string.Equals(recipe.UserId, userId, StringComparison.Ordinal))
+        {
+            throw new UnauthorizedAccessException("You can only update recipes you own.");
+        }
+
+        recipe.UserId = userId;
         recipe.UpdatedAt = DateTime.UtcNow;
-        var response = await _supabase.Client.From<Recipe>().Update(recipe);
-        return response.Models.First();
+
+        var response = await _supabase.Client
+            .From<Recipe>()
+            .Filter("id", Supabase.Postgrest.Constants.Operator.Equals, recipe.Id)
+            .Filter("user_id", Supabase.Postgrest.Constants.Operator.Equals, userId)
+            .Update(recipe);
+
+        var updated = response.Models.FirstOrDefault();
+        return updated ?? throw new UnauthorizedAccessException("Recipe update was not permitted.");
     }
 
     public async Task DeleteAsync(string id)
     {
+        if (!_userSession.IsLoggedIn)
+        {
+            throw new UnauthorizedAccessException("You must be logged in to delete recipes.");
+        }
+
         await _supabase.Client
             .From<Recipe>()
             .Filter("id", Supabase.Postgrest.Constants.Operator.Equals, id)
+            .Filter("user_id", Supabase.Postgrest.Constants.Operator.Equals, _userSession.UserId!)
             .Delete();
     }
 

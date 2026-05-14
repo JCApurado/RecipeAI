@@ -222,8 +222,9 @@
         }
     }
 
-    private void StartNewChat()
+    private async Task StartNewChat()
     {
+        await StopSpeaking();
         UserSession.StartNewConversation();
         _messages.Clear();
         StateHasChanged();
@@ -318,7 +319,8 @@
 
     private async Task AskAbout(Recipe recipe)
     {
-        _inputText = $"Tell me about my {recipe.Title} recipe";
+        // Make chip clicks show images by explicitly requesting them.
+        _inputText = $"Show me images of {recipe.Title}. Don't describe the images in text; the app will display them. Tell me about my {recipe.Title} recipe.";
         await SendMessage();
     }
 
