@@ -77,8 +77,12 @@ public class UserSession
         _supabase = supabase;
         _httpFactory = httpFactory;
 
-        var url = config["Supabase:Url"] ?? throw new Exception("Supabase:Url not configured");
-        _anonKey = config["Supabase:AnonKey"] ?? throw new Exception("Supabase:AnonKey not configured");
+        var url = config["Supabase:Url"];
+        var anonKey = config["Supabase:AnonKey"];
+        if (string.IsNullOrWhiteSpace(url)) throw new Exception("Supabase:Url not configured");
+        if (string.IsNullOrWhiteSpace(anonKey)) throw new Exception("Supabase:AnonKey not configured");
+
+        _anonKey = anonKey;
         _restBase = url.TrimEnd('/') + "/rest/v1/";
 
         // Optional: where Supabase should redirect after email confirmation.
